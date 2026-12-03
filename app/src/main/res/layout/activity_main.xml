@@ -1,0 +1,40 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:padding="48dp">
+
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textColor="@color/fg" android:textSize="32sp" android:textStyle="bold" />
+        <TextView android:id="@+id/greeting" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/fg2" android:textSize="15sp" />
+    </LinearLayout>
+
+    <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end"
+        android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="@color/fg" android:textSize="32sp" />
+
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:orientation="horizontal">
+
+        <LinearLayout android:id="@+id/card_youtube" style="@style/Card">
+            <ImageView style="@style/CardIcon" android:src="@drawable/ic_play" />
+            <TextView style="@style/CardTitle" android:text="YouTube" />
+            <TextView style="@style/CardSub" android:text="Không quảng cáo · không Shorts" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/card_iptv" style="@style/Card">
+            <ImageView style="@style/CardIcon" android:src="@drawable/ic_tv" />
+            <TextView style="@style/CardTitle" android:text="Thể thao" />
+            <TextView style="@style/CardSub" android:text="Kênh trực tiếp từ playlist" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/card_settings" style="@style/Card">
+            <ImageView style="@style/CardIcon" android:src="@drawable/ic_sliders" />
+            <TextView style="@style/CardTitle" android:text="Cài đặt" />
+            <TextView style="@style/CardSub" android:text="Playlist · tuỳ chọn YouTube" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
+        android:text="Mẹo: trong YouTube, giữ nút Quay lại để mở menu nhanh."
+        android:textColor="@color/fg2" android:textSize="13sp" />
+</FrameLayout>

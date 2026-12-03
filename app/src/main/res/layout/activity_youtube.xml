@@ -1,0 +1,12 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+    <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:focusable="true" android:focusableInTouchMode="true" />
+    <LinearLayout android:id="@+id/blackout" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#000000" android:gravity="center" android:orientation="vertical" android:visibility="gone">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Đang phát · chế độ chỉ nghe" android:textColor="#33FFFFFF" android:textSize="16sp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="Bấm nút bất kỳ để bật lại hình" android:textColor="#22FFFFFF" android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

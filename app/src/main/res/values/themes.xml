@@ -1,0 +1,76 @@
+<resources>
+    <style name="Theme.TVNha" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/fg</item>
+        <item name="android:textColorPrimary">@color/fg</item>
+        <item name="android:textColorSecondary">@color/fg2</item>
+    </style>
+
+    <style name="Card">
+        <item name="android:layout_width">240dp</item>
+        <item name="android:layout_height">160dp</item>
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:layout_marginEnd">10dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">bottom|start</item>
+        <item name="android:padding">22dp</item>
+        <item name="android:background">@drawable/card_bg</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="CardIcon">
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_marginBottom">18dp</item>
+        <item name="android:tint">@color/card_fg</item>
+        <item name="android:duplicateParentState">true</item>
+    </style>
+    <style name="CardTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">21sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/card_fg</item>
+        <item name="android:duplicateParentState">true</item>
+    </style>
+    <style name="CardSub">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/card_sub</item>
+        <item name="android:duplicateParentState">true</item>
+    </style>
+    <style name="Section">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">28dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/fg2</item>
+        <item name="android:letterSpacing">0.04</item>
+    </style>
+    <style name="RowButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">22dp</item>
+        <item name="android:paddingEnd">22dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:background">@drawable/row_bg</item>
+        <item name="android:textColor">@color/card_fg</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="SwitchRow">
+        <item name="android:layout_width">560dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:background">@drawable/row_bg</item>
+        <item name="android:textColor">@color/card_fg</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

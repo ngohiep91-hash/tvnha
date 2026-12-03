@@ -1,0 +1,44 @@
+package com.tvnha.app
+
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+object Http {
+    const val UA = "Mozilla/5.0 (Linux; Android 11; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+
+    /** Mở kết nối, tự theo chuyển hướng kể cả http -> https. */
+    private fun open(urlStr: String): HttpURLConnection {
+        var url = URL(urlStr)
+        repeat(6) {
+            val c = url.openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 15_000
+            c.readTimeout = 20_000
+            c.setRequestProperty("User-Agent", UA)
+            val code = c.responseCode
+            if (code in 300..399) {
+                val loc = c.getHeaderField("Location") ?: throw IOException("Chuyển hướng không hợp lệ")
+                c.disconnect()
+                url = URL(url, loc)
+                return@repeat
+            }
+            if (code !in 200..299) {
+                c.disconnect()
+                throw IOException("HTTP $code")
+            }
+            return c
+        }
+        throw IOException("Quá nhiều chuyển hướng")
+    }
+
+    fun getText(url: String): String {
+        val c = open(url)
+        try { return c.inputStream.bufferedReader(Charsets.UTF_8).readText() } finally { c.disconnect() }
+    }
+
+    fun getBytes(url: String): ByteArray {
+        val c = open(url)
+        try { return c.inputStream.readBytes() } finally { c.disconnect() }
+    }
+}

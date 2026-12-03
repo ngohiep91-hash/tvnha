@@ -1,0 +1,78 @@
+package com.tvnha.app
+
+data class Channel(
+    val name: String,
+    val url: String,
+    val logo: String?,
+    val group: String,
+    val referer: String?,
+    val userAgent: String?,
+)
+
+/** Đọc playlist M3U/M3U8 chuẩn (EXTINF, EXTVLCOPT, header kiểu "url|Referer=..."). */
+object M3uParser {
+    private val attrRe = Regex("""([\w-]+)="([^"]*)"""")
+
+    fun parse(text: String): List<Channel> {
+        val out = ArrayList<Channel>()
+        var name: String? = null
+        var logo: String? = null
+        var group = ""
+        var ref: String? = null
+        var ua: String? = null
+
+        for (raw in text.lineSequence()) {
+            val line = raw.trim()
+            when {
+                line.isEmpty() -> Unit
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    val attrs = attrRe.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+                    val comma = firstCommaOutsideQuotes(line)
+                    name = (if (comma >= 0) line.substring(comma + 1).trim() else "").ifBlank { "Kênh không tên" }
+                    logo = attrs["tvg-logo"]?.takeIf { it.isNotBlank() }
+                    group = attrs["group-title"].orEmpty().trim()
+                    ref = attrs["http-referrer"] ?: attrs["http-referer"]
+                    ua = attrs["http-user-agent"]
+                }
+                line.startsWith("#EXTVLCOPT", ignoreCase = true) -> {
+                    val kv = line.substringAfter(':')
+                    val key = kv.substringBefore('=').trim().lowercase()
+                    val value = kv.substringAfter('=', "").trim()
+                    when (key) {
+                        "http-referrer", "http-referer" -> ref = value
+                        "http-user-agent" -> ua = value
+                    }
+                }
+                line.startsWith("#") -> Unit
+                else -> {
+                    val n = name ?: continue
+                    var url = line
+                    if ('|' in url) {
+                        val opts = url.substringAfter('|')
+                        url = url.substringBefore('|')
+                        for (p in opts.split('&')) {
+                            val k = p.substringBefore('=').trim().lowercase()
+                            val v = p.substringAfter('=', "").trim()
+                            if (k == "referer" || k == "referrer") ref = v
+                            if (k == "user-agent") ua = v
+                        }
+                    }
+                    out.add(Channel(n, url, logo, group, ref?.ifBlank { null }, ua?.ifBlank { null }))
+                    name = null
+                }
+            }
+        }
+        return out
+    }
+
+    private fun firstCommaOutsideQuotes(s: String): Int {
+        var q = false
+        for (i in s.indices) {
+            when (s[i]) {
+                '"' -> q = !q
+                ',' -> if (!q) return i
+            }
+        }
+        return -1
+    }
+}
