@@ -11,8 +11,10 @@ android {
         applicationId = "com.tvnha.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // Trên GitHub: số build tăng dần theo mỗi lần chạy
+        val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "1.0.$build"
     }
 
     buildTypes {
