@@ -64,7 +64,7 @@ class IptvActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (loadedUrl != Prefs.playlistUrl) load(force = false)
+        if (loadedUrl != Prefs.playlistUrl || PlaylistRepo.isStale()) load(force = false)
         else channelAdapter.notifyDataSetChanged()
     }
 
