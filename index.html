@@ -123,7 +123,7 @@
         </div>
         <div class="card f" data-go="settings">
           <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4,6H20M4,12H20M4,18H20"/><circle cx="9" cy="6" r="2.5" fill="currentColor"/><circle cx="16" cy="12" r="2.5" fill="currentColor"/><circle cx="7" cy="18" r="2.5" fill="currentColor"/></svg>
-          <div class="t">Cài đặt</div><div class="s">Playlist · tuỳ chọn YouTube</div>
+          <div class="t">Cài đặt</div><div class="s">Tuỳ chọn YouTube</div>
         </div>
       </div>
       <div class="tip">Mẹo: trong YouTube, giữ nút Quay lại để mở menu nhanh.</div>
@@ -177,10 +177,12 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
     <section class="screen settings" id="s-settings">
       <div class="scroll" id="sscroll">
         <h2>Cài đặt</h2>
+        <div id="iptvsec" style="display:none">
         <div class="sec">PLAYLIST IPTV (M3U)</div>
         <div style="display:flex;align-items:center">
           <div class="field f">http://thtt.pages.dev/tttt.m3u</div>
           <div class="btn f" style="margin-left:12px" data-toast="Đã lưu playlist">Lưu</div>
+        </div>
         </div>
         <div class="sec">YOUTUBE</div>
         <div class="sw f on" data-sw>Chặn quảng cáo<span class="tg"></span></div>
@@ -191,7 +193,7 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
         <div class="btn f" style="margin-top:8px" data-toast="Đã khôi phục User-Agent">Khôi phục mặc định</div>
         <div class="sec">DỮ LIỆU</div>
         <div class="btn f" data-toast="Đã xoá dữ liệu YouTube">Đăng xuất &amp; xoá dữ liệu YouTube</div>
-        <div class="muted" style="font-size:12px;margin-top:32px">TV Nhà 1.0 · app cá nhân</div>
+        <div class="btn f" data-ver style="display:table;font-size:12px;margin-top:24px;padding:6px 10px;background:transparent;color:var(--fg2)">TV Nhà 1.0 · app cá nhân</div>
       </div>
     </section>
 
@@ -234,7 +236,7 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
   function focusables(){
     var s=screenEl();
     if(cur==='yt'){ var dl=document.getElementById('dlg'); return dl.classList.contains('on')?[].slice.call(dl.querySelectorAll('.f')):[]; }
-    return [].slice.call(s.querySelectorAll('.f'));
+    return [].slice.call(s.querySelectorAll('.f')).filter(function(el){ return el.offsetParent!==null; });
   }
   function setFocus(el){
     if(focusEl) focusEl.classList.remove('focus');
@@ -279,6 +281,7 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
     var d=focusEl.dataset;
     if(d.go) return go(d.go);
     if(d.toast) return toast(d.toast);
+    if(focusEl.hasAttribute('data-ver')){ window.__taps=(window.__taps||0)+1; if(window.__taps>=5){ window.__taps=0; document.getElementById('iptvsec').style.display='block'; setFocus(document.querySelector('#iptvsec .field')); } return; }
     if(focusEl.hasAttribute('data-sw')) return focusEl.classList.toggle('on');
     if(d.g!==undefined){ var g=document.querySelector('#grid .ch'); if(g) setFocus(g); return; }
     if(d.ch!==undefined){ chIdx=+d.ch; document.getElementById('osd').innerHTML=(chIdx+1)+'/'+matches.length+'&nbsp;&nbsp;&nbsp;'+matches[chIdx]; return go('player'); }

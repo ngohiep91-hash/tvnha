@@ -30,7 +30,7 @@
         <LinearLayout android:id="@+id/card_settings" style="@style/Card">
             <ImageView style="@style/CardIcon" android:src="@drawable/ic_sliders" />
             <TextView style="@style/CardTitle" android:text="Cài đặt" />
-            <TextView style="@style/CardSub" android:text="Playlist · tuỳ chọn YouTube" />
+            <TextView style="@style/CardSub" android:text="Tuỳ chọn YouTube" />
         </LinearLayout>
     </LinearLayout>
 

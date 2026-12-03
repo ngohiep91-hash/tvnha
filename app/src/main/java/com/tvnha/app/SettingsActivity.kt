@@ -16,10 +16,17 @@ class SettingsActivity : Activity() {
 
         val url = findViewById<EditText>(R.id.url)
         url.setText(Prefs.playlistUrl)
+        // Phần playlist ẩn khi đã có link; bấm OK 5 lần vào dòng phiên bản để hiện lại
+        val iptvSection = findViewById<android.view.View>(R.id.iptv_section)
+        if (Prefs.playlistUrl.isBlank()) iptvSection.visibility = android.view.View.VISIBLE
         findViewById<TextView>(R.id.save).setOnClickListener {
             Prefs.playlistUrl = url.text.toString().trim()
             PlaylistRepo.invalidate()
             toast("Đã lưu playlist")
+            if (Prefs.playlistUrl.isNotBlank()) {
+                iptvSection.visibility = android.view.View.GONE
+                findViewById<Switch>(R.id.sw_ads).requestFocus()
+            }
         }
 
         bindSwitch(R.id.sw_ads, Prefs.adBlock) { Prefs.adBlock = it }
@@ -43,8 +50,20 @@ class SettingsActivity : Activity() {
 
         @Suppress("DEPRECATION")
         val ver = packageManager.getPackageInfo(packageName, 0).versionName
-        findViewById<TextView>(R.id.version).text = "TV Nhà $ver · app cá nhân"
-        url.requestFocus()
+        val version = findViewById<TextView>(R.id.version)
+        version.text = "TV Nhà $ver · app cá nhân"
+        var taps = 0
+        version.setOnClickListener {
+            if (iptvSection.visibility == android.view.View.VISIBLE) return@setOnClickListener
+            if (++taps >= 5) {
+                taps = 0
+                iptvSection.visibility = android.view.View.VISIBLE
+                url.requestFocus()
+                findViewById<android.widget.ScrollView>(R.id.root).smoothScrollTo(0, 0)
+            }
+        }
+        if (iptvSection.visibility == android.view.View.VISIBLE) url.requestFocus()
+        else findViewById<Switch>(R.id.sw_ads).requestFocus()
     }
 
     override fun onPause() {
