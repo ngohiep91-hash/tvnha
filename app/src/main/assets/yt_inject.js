@@ -6,7 +6,53 @@
 (function () {
   if (window.__tvnhaLoaded) return;
   window.__tvnhaLoaded = true;
-  var cfg = window.__TVNHA__ || { adBlock: true, hideShorts: true, sponsorBlock: true };
+  var cfg = window.__TVNHA__ || { adBlock: true, hideShorts: true, sponsorBlock: true, hq: false };
+
+  // ---------- Khai báo định dạng video giống tivi thật (Cobalt) ----------
+  // YouTube TV hỏi khả năng giải mã kèm tham số (width, eotf, ...) và cài "câu hỏi bẫy"
+  // (width=99999, eotf=catavision...). WebView trả lời "có" cho tất cả nên YouTube báo
+  // "video format is not supported". Ở đây trả lời như một tivi 1080p thật.
+  (function patchCodecs() {
+    if (!window.MediaSource || !MediaSource.isTypeSupported) return;
+    var orig = MediaSource.isTypeSupported.bind(MediaSource);
+    var MAX_W = 1920, MAX_H = 1080, MAX_FPS = 60;
+
+    function check(type) {
+      var parts = String(type).split(';');
+      var mime = parts[0].trim().toLowerCase();
+      var codecs = '';
+      for (var i = 1; i < parts.length; i++) {
+        var kv = parts[i].split('=');
+        var k = (kv[0] || '').trim().toLowerCase();
+        var v = (kv.slice(1).join('=') || '').trim().replace(/^"|"$/g, '').toLowerCase();
+        if (k === 'codecs') { codecs = v; continue; }
+        var n = parseFloat(v);
+        switch (k) {
+          case 'width': if (!(n > 0 && n <= MAX_W)) return false; break;
+          case 'height': if (!(n > 0 && n <= MAX_H)) return false; break;
+          case 'framerate': if (!(n > 0 && n <= MAX_FPS)) return false; break;
+          case 'bitrate': if (!(n > 0 && n <= 40000000)) return false; break;
+          case 'channels': if (!(n > 0 && n <= 2)) return false; break;
+          case 'eotf': if (v !== 'bt709') return false; break;          // không nhận HDR
+          case 'cryptoblockformat': if (v !== 'subsample') return false; break;
+          case 'decode-to-texture': if (v !== 'true' && v !== 'false') return false; break;
+          case 'experimental': if (v !== 'allowed') return false; break;
+          case 'tunnelmode': if (v !== 'false') return false; break;
+          default: break;
+        }
+      }
+      // Bỏ AV1 (ít tivi box giải mã bằng phần cứng) và VP9 10-bit/HDR
+      if (/av01/.test(codecs)) return false;
+      if (/vp09\.0[23]/.test(codecs)) return false;
+      // Mặc định chỉ dùng H.264 (mọi thiết bị đều phát mượt). Bật "chất lượng cao" để dùng VP9.
+      if (!cfg.hq && (/vp9|vp09|vp8/.test(codecs) || mime === 'video/webm')) return false;
+      return orig(codecs ? mime + '; codecs="' + codecs + '"' : mime);
+    }
+
+    MediaSource.isTypeSupported = function (type) {
+      try { return check(type); } catch (e) { return false; }
+    };
+  })();
 
   // ---------- Lọc dữ liệu ----------
   function shouldDrop(it) {

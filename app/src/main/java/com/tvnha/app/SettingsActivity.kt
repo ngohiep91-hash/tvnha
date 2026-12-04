@@ -32,6 +32,7 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.sw_ads, Prefs.adBlock) { Prefs.adBlock = it }
         bindSwitch(R.id.sw_shorts, Prefs.hideShorts) { Prefs.hideShorts = it }
         bindSwitch(R.id.sw_sponsor, Prefs.sponsorBlock) { Prefs.sponsorBlock = it }
+        bindSwitch(R.id.sw_hq, Prefs.highQuality) { Prefs.highQuality = it }
 
         val ua = findViewById<EditText>(R.id.ua)
         ua.setText(Prefs.ytUserAgent)

@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -64,7 +65,19 @@ class YouTubeActivity : Activity() {
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
         }
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            // YouTube TV cần DRM (Widevine) để phát; WebView mặc định từ chối nên báo
+            // "video format is not supported". Chỉ cấp cho trang youtube.com.
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val host = request.origin?.host.orEmpty()
+                val drm = request.resources.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }
+                if ((host == "youtube.com" || host.endsWith(".youtube.com")) && drm.isNotEmpty()) {
+                    request.grant(drm.toTypedArray())
+                } else {
+                    request.deny()
+                }
+            }
+        }
         web.requestFocus()
         web.loadUrl("https://www.youtube.com/tv")
 
@@ -75,7 +88,7 @@ class YouTubeActivity : Activity() {
     }
 
     private fun buildScript(): String {
-        val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts},sponsorBlock:${Prefs.sponsorBlock}};"
+        val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts},sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality}};"
         val body = assets.open("yt_inject.js").bufferedReader().use { it.readText() }
         return cfg + "\n" + body
     }

@@ -35,6 +35,10 @@ object Prefs {
         get() = sp.getBoolean("sponsor_block", true)
         set(v) = sp.edit().putBoolean("sponsor_block", v).apply()
 
+    var highQuality: Boolean
+        get() = sp.getBoolean("high_quality", false)
+        set(v) = sp.edit().putBoolean("high_quality", v).apply()
+
     var ytUserAgent: String
         get() = sp.getString("yt_ua", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_YT_UA
         set(v) = sp.edit().putString("yt_ua", v).apply()

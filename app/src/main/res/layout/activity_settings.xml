@@ -24,6 +24,7 @@
         <Switch android:id="@+id/sw_ads" style="@style/SwitchRow" android:text="Chặn quảng cáo" />
         <Switch android:id="@+id/sw_shorts" style="@style/SwitchRow" android:text="Ẩn Shorts" />
         <Switch android:id="@+id/sw_sponsor" style="@style/SwitchRow" android:text="Tự bỏ qua đoạn tài trợ (SponsorBlock)" />
+        <Switch android:id="@+id/sw_hq" style="@style/SwitchRow" android:text="Chất lượng cao (VP9) · tắt nếu video giật hoặc lỗi" />
 
         <TextView style="@style/Section" android:text="USER-AGENT YOUTUBE (chỉ sửa khi YouTube không mở được)" />
         <EditText android:id="@+id/ua" android:layout_width="560dp" android:layout_height="wrap_content"
