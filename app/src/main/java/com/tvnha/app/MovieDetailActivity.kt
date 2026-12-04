@@ -8,37 +8,54 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
-/** Trang chi tiết phim: ảnh nền, poster, thông tin, nút Xem ngay, danh sách tập. */
+/**
+ * Trang chi tiết phim: ảnh nền, poster, thông tin, nút Xem tiếp / Xem từ đầu, chọn nguồn, danh sách tập.
+ * Tập đã xem có dấu ✓; tập đang xem dở được viền sáng.
+ */
 class MovieDetailActivity : Activity() {
     private var detail: MovieDetail? = null
+    private var server = 0
+    private var movieId = ""
+    /** Nút chính sẽ phát: nguồn + tập. */
+    private var resumeServer = 0
+    private var resumeIndex = 0
     private lateinit var episodesRv: RecyclerView
+    private lateinit var serversBox: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_movie_detail)
         episodesRv = findViewById(R.id.episodes)
-        episodesRv.layoutManager = GridLayoutManager(this, 5)
+        serversBox = findViewById(R.id.servers)
+        val widthDp = resources.configuration.screenWidthDp
+        episodesRv.layoutManager = GridLayoutManager(this, if (Device.isPortrait(this)) (widthDp / 84).coerceIn(3, 6) else 5)
         findViewById<View>(R.id.poster).parent.let { (it as View).apply { outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true } }
 
-        val src = MovieSession.source
+        val src = MovieSession.source ?: MovieSources.current()
         val id = intent.getStringExtra("id")
-        if (src == null || id == null) { finish(); return }
+        if (id == null) { finish(); return }
+        movieId = id
 
         val play = findViewById<TextView>(R.id.btn_play)
         play.visibility = View.INVISIBLE
+        findViewById<View>(R.id.btn_restart).visibility = View.GONE
         findViewById<View>(R.id.loading).visibility = View.VISIBLE
         Ui.focusScale(play)
+        Ui.focusScale(findViewById(R.id.btn_restart))
 
         Bg.run({ src.detail(id) }) { r ->
             if (isFinishing) return@run
             findViewById<View>(R.id.loading).visibility = View.GONE
             r.onSuccess { bind(it) }.onFailure {
-                Toast.makeText(this, "Không tải được phim: ${it.message}", Toast.LENGTH_LONG).show()
+                if (it is HiddenAdultException) MovieSession.hiddenId = id
+                val msg = if (it is HiddenAdultException) it.message else "Không tải được phim: ${it.message}"
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 finish()
             }
         }
@@ -48,35 +65,115 @@ class MovieDetailActivity : Activity() {
         detail = d
         val m = d.movie
         findViewById<TextView>(R.id.title).text = m.title
-        findViewById<TextView>(R.id.meta).text = (listOfNotNull(m.year?.toString(), m.badge) + d.genres.take(3)).joinToString("  ·  ")
+        findViewById<TextView>(R.id.meta).text = d.meta.joinToString("  ·  ")
         findViewById<TextView>(R.id.desc).text = d.description
-        ImageLoader.load(findViewById(R.id.poster), m.poster, 360)
-        ImageLoader.load(findViewById(R.id.backdrop), m.backdrop ?: m.poster, 640)
+        ImageLoader.load(findViewById(R.id.poster), m.poster, 360, m.posterFallback)
+        ImageLoader.load(findViewById(R.id.backdrop), m.backdrop ?: m.poster, 640, m.backdropFallback)
 
         val play = findViewById<TextView>(R.id.btn_play)
-        if (d.episodes.isEmpty()) {
+        if (d.servers.isEmpty()) {
             play.visibility = View.GONE
-            findViewById<TextView>(R.id.ep_label).text = "Phim này chưa có link phát"
+            findViewById<TextView>(R.id.ep_label).text = "Phim này chưa có tập nào để xem"
             return
         }
         play.visibility = View.VISIBLE
-        play.setOnClickListener { playAt(0) }
+        play.setOnClickListener { playAt(resumeServer, resumeIndex) }
+        // Xem từ đầu: tập đầu của nguồn đang chọn, bỏ vị trí đã lưu
+        findViewById<View>(R.id.btn_restart).setOnClickListener {
+            d.servers.getOrNull(server)?.episodes?.firstOrNull()?.let { WatchHistory.clearPosition(it.url) }
+            playAt(server, 0)
+        }
         play.requestFocus()
 
-        val multi = d.episodes.size > 1
-        findViewById<View>(R.id.ep_label).visibility = if (multi) View.VISIBLE else View.GONE
-        episodesRv.visibility = if (multi) View.VISIBLE else View.GONE
-        if (multi) episodesRv.adapter = EpisodeAdapter(d.episodes)
+        // Nhiều nguồn (Vietsub / Thuyết minh / Lồng tiếng) -> hàng nút chọn nguồn
+        serversBox.removeAllViews()
+        serversBox.visibility = if (d.servers.size > 1) View.VISIBLE else View.GONE
+        if (d.servers.size > 1) d.servers.forEachIndexed { i, s ->
+            val chip = LayoutInflater.from(this).inflate(R.layout.item_episode, serversBox, false) as TextView
+            chip.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { setMargins(0, 0, dp(8), 0) }
+            chip.text = s.name
+            chip.setOnClickListener { selectServer(i) }
+            serversBox.addView(chip)
+        }
+        updateResume()
+        selectServer(resumeServer)
     }
 
-    private fun playAt(i: Int) {
-        val d = detail ?: return
-        PlaySession.list = d.episodes.map {
-            Channel(name = if (d.episodes.size > 1) "${d.movie.title} · ${it.name}" else d.movie.title,
-                url = it.url, logo = null, group = "", referer = it.referer, userAgent = it.userAgent)
+    override fun onResume() {
+        super.onResume()
+        // Xem xong quay lại: cập nhật "Xem tiếp" và dấu ✓
+        if (detail != null) {
+            updateResume()
+            // Chọn lại đúng nguồn của tập đang xem (có thể vừa đổi nguồn trong trình phát)
+            selectServer(resumeServer)
         }
-        PlaySession.index = i
-        startActivity(Intent(this, PlayerActivity::class.java))
+    }
+
+    /** Tính nút chính: Xem ngay / Xem tiếp Tập X · còn N phút / Xem Tập kế. */
+    private fun updateResume() {
+        val d = detail ?: return
+        val play = findViewById<TextView>(R.id.btn_play)
+        val restart = findViewById<View>(R.id.btn_restart)
+        val last = WatchHistory.last(movieId)
+        if (last == null) {
+            resumeServer = 0; resumeIndex = 0
+            play.text = "▶  Xem ngay"
+            restart.visibility = View.GONE
+            return
+        }
+        resumeServer = d.servers.indexOfFirst { it.name == last.server }.takeIf { it >= 0 } ?: 0
+        val eps = d.servers[resumeServer].episodes
+        var i = last.index.coerceIn(0, eps.size - 1)
+        val single = eps.size == 1
+        fun label(k: Int) = if (single) "" else " ${eps[k].name}"
+        val url = eps[i].url
+        val pos = WatchHistory.position(url)
+        val dur = WatchHistory.duration(url)
+        play.text = when {
+            pos > 0 -> {
+                val left = if (dur > pos) " · còn ${((dur - pos) / 60_000).coerceAtLeast(1)} phút" else ""
+                "▶  Xem tiếp${label(i)}$left"
+            }
+            WatchHistory.isWatched(url) && i + 1 < eps.size -> { i += 1; "▶  Xem${label(i)}" }
+            WatchHistory.isWatched(url) -> { i = 0; "▶  Xem lại" }
+            else -> "▶  Xem tiếp${label(i)}"
+        }
+        resumeIndex = i
+        // Đã có "Xem lại" (từ đầu) thì không cần nút Xem từ đầu
+        restart.visibility = if (play.text.startsWith("▶  Xem lại") || (i == 0 && pos == 0L)) View.GONE else View.VISIBLE
+    }
+
+    private fun selectServer(i: Int) {
+        val d = detail ?: return
+        server = i
+        for (k in 0 until serversBox.childCount) serversBox.getChildAt(k).isSelected = k == i
+        val eps = d.servers[i].episodes
+        val multi = eps.size > 1
+        val label = findViewById<TextView>(R.id.ep_label)
+        label.text = "Danh sách tập (${eps.size})"
+        label.visibility = if (multi) View.VISIBLE else View.GONE
+        episodesRv.visibility = if (multi) View.VISIBLE else View.GONE
+        if (multi) {
+            episodesRv.adapter = EpisodeAdapter(eps)
+            // Cuộn tới tập đang xem dở
+            if (i == resumeServer && resumeIndex > 0) episodesRv.scrollToPosition(resumeIndex)
+        }
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun playAt(srv: Int, i: Int) {
+        val d = detail ?: return
+        if (d.servers.getOrNull(srv) == null) return
+        PlaySession.movieId = movieId
+        PlaySession.movieTitle = d.movie.title
+        PlaySession.servers = d.servers
+        PlaySession.useServer(srv, i)
+        WatchHistory.setLast(movieId, d.servers[srv].name, PlaySession.index)
+        // BingeAPI là trình phát web -> WebView; còn lại phát bằng ExoPlayer
+        val web = PlaySession.isWebServer(srv)
+        startActivity(Intent(this, if (web) EmbedPlayerActivity::class.java else PlayerActivity::class.java))
     }
 
     private inner class EpisodeAdapter(val eps: List<Episode>) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
@@ -88,8 +185,13 @@ class MovieDetailActivity : Activity() {
         override fun getItemCount() = eps.size
 
         override fun onBindViewHolder(h: VH, pos: Int) {
-            (h.itemView as TextView).text = eps[pos].name
-            h.itemView.setOnClickListener { playAt(h.bindingAdapterPosition) }
+            val tv = h.itemView as TextView
+            val watched = WatchHistory.isWatched(eps[pos].url)
+            tv.text = if (watched) "✓ ${eps[pos].name}" else eps[pos].name
+            tv.alpha = if (watched) 0.55f else 1f
+            // Viền sáng: tập nút "Xem tiếp" sẽ mở
+            tv.isSelected = server == resumeServer && pos == resumeIndex && WatchHistory.last(movieId) != null
+            h.itemView.setOnClickListener { playAt(server, h.bindingAdapterPosition) }
         }
     }
 }

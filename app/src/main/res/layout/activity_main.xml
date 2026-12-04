@@ -27,23 +27,24 @@
         <LinearLayout android:id="@+id/card_youtube" style="@style/Card">
             <ImageView style="@style/CardIcon" android:src="@drawable/ic_play" />
             <TextView style="@style/CardTitle" android:text="YouTube" />
-            <TextView style="@style/CardSub" android:text="Không quảng cáo · không Shorts" />
+            <TextView style="@style/CardSub" android:text="Không quảng cáo, không Shorts" />
         </LinearLayout>
 
         <LinearLayout android:id="@+id/card_iptv" style="@style/Card">
             <ImageView style="@style/CardIcon" android:src="@drawable/ic_tv" />
             <TextView style="@style/CardTitle" android:text="IPTV" />
-            <TextView style="@style/CardSub" android:text="Kênh trực tiếp từ playlist" />
+            <TextView style="@style/CardSub" android:text="Xem truyền hình trực tiếp" />
         </LinearLayout>
 
         <LinearLayout android:id="@+id/card_movies" style="@style/Card">
             <ImageView style="@style/CardIcon" android:src="@drawable/ic_film" />
             <TextView style="@style/CardTitle" android:text="Phim" />
-            <TextView style="@style/CardSub" android:text="Thư viện phim" />
+            <TextView style="@style/CardSub" android:text="Phim bộ, phim lẻ Vietsub" />
         </LinearLayout>
+
     </LinearLayout>
 
     <TextView android:id="@+id/tip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
-        android:text="Mẹo: trong YouTube, giữ nút Quay lại để mở menu nhanh."
+        android:text="Mẹo: khi xem YouTube, giữ nút Quay lại để mở menu."
         android:textColor="@color/fg2" android:textSize="13sp" />
 </FrameLayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lề hai bên mục Phim: tivi rộng, điện thoại hẹp -->
+    <dimen name="movie_gutter">48dp</dimen>
+    <dimen name="movie_hero_height">196dp</dimen>
+    <dimen name="movie_row_pad">42dp</dimen>
+</resources>

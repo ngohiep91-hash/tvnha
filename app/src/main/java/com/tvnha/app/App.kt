@@ -6,5 +6,10 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Prefs.init(this)
+        WatchHistory.init(this)
+        // Bộ nhớ đệm ảnh trên đĩa (poster, ảnh nền): mở lại app không phải tải lại
+        try {
+            android.net.http.HttpResponseCache.install(java.io.File(cacheDir, "http"), 60L * 1024 * 1024)
+        } catch (_: Exception) { }
     }
 }

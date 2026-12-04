@@ -11,21 +11,66 @@ object Prefs {
 
     private lateinit var sp: SharedPreferences
 
+    /** Danh sách kênh IPTV có sẵn khi cài app. */
+    val DEFAULT_PLAYLISTS = listOf(
+        PlaylistEntry("Bóng đá", "https://thtt.pages.dev/tttt.m3u"),
+        PlaylistEntry("Truyền hình", "https://raw.githubusercontent.com/khanh71/All-In-One-IPTV/main/http-iptv.m3u"),
+    )
+
     fun init(c: Context) {
         sp = c.getSharedPreferences("tvnha", Context.MODE_PRIVATE)
+        addDefaultPlaylists()
+    }
+
+    /**
+     * Thêm danh sách mặc định đúng một lần: máy mới có sẵn cả hai (Bóng đá đứng đầu);
+     * máy đang dùng thì nối vào sau danh sách hiện có, không đổi danh sách đang xem.
+     * Người dùng xoá đi thì không tự thêm lại.
+     */
+    private fun addDefaultPlaylists() {
+        if (sp.getBoolean("default_playlists_v1", false)) return
+        val current = playlists
+        val missing = DEFAULT_PLAYLISTS.filter { d -> current.none { it.url == d.url } }
+        if (missing.isNotEmpty()) playlists = current + missing
+        sp.edit().putBoolean("default_playlists_v1", true).apply()
     }
 
     var playlistUrl: String
         get() = sp.getString("playlist_url", "")!!
         set(v) = sp.edit().putString("playlist_url", v).apply()
 
-    var movieCatalogUrl: String
-        get() = sp.getString("movie_catalog_url", "")!!
-        set(v) = sp.edit().putString("movie_catalog_url", v).apply()
+    data class PlaylistEntry(val name: String, val url: String)
 
-    var cachedPlaylistUrl: String
-        get() = sp.getString("cached_url", "")!!
-        set(v) = sp.edit().putString("cached_url", v).apply()
+    /** Các danh sách kênh IPTV người dùng đã thêm. */
+    var playlists: List<PlaylistEntry>
+        get() {
+            val raw = sp.getString("playlists", null)
+            if (raw == null) {
+                // Chuyển dữ liệu từ bản cũ (chỉ 1 link)
+                val old = playlistUrl
+                return if (old.isBlank()) emptyList() else listOf(PlaylistEntry("Danh sách của tôi", old))
+            }
+            return try {
+                val arr = org.json.JSONArray(raw)
+                (0 until arr.length()).map { i ->
+                    val o = arr.getJSONObject(i)
+                    PlaylistEntry(o.optString("name"), o.optString("url"))
+                }.filter { it.url.isNotBlank() }
+            } catch (_: Exception) { emptyList() }
+        }
+        set(v) {
+            val arr = org.json.JSONArray()
+            v.forEach { arr.put(org.json.JSONObject().put("name", it.name).put("url", it.url)) }
+            sp.edit().putString("playlists", arr.toString()).apply()
+        }
+
+    var activePlaylist: Int
+        get() = sp.getInt("active_playlist", 0)
+        set(v) = sp.edit().putInt("active_playlist", v).apply()
+
+    /** Danh sách đang dùng (null = chưa thêm danh sách nào). */
+    val activeEntry: PlaylistEntry?
+        get() = playlists.let { it.getOrNull(activePlaylist) ?: it.firstOrNull() }
 
     var adBlock: Boolean
         get() = sp.getBoolean("ad_block", true)
@@ -42,6 +87,41 @@ object Prefs {
     var highQuality: Boolean
         get() = sp.getBoolean("high_quality", false)
         set(v) = sp.edit().putBoolean("high_quality", v).apply()
+
+    /** Số phút không thao tác trước khi bật màn hình chờ; 0 = tắt. */
+    var screensaverMinutes: Int
+        get() = sp.getInt("screensaver_min", 5)
+        set(v) = sp.edit().putInt("screensaver_min", v).apply()
+
+    /** Ảnh nền màn hình chờ lấy từ Bing (false = nền đen). */
+    var wallpaper: Boolean
+        get() = sp.getBoolean("wallpaper", true)
+        set(v) = sp.edit().putBoolean("wallpaper", v).apply()
+
+    var weatherEnabled: Boolean
+        get() = sp.getBoolean("weather", true)
+        set(v) = sp.edit().putBoolean("weather", v).apply()
+
+    /** Ẩn phim 18+ trong mục Phim (mặc định bật). */
+    var hideAdult: Boolean
+        get() = sp.getBoolean("hide_adult", true)
+        set(v) = sp.edit().putBoolean("hide_adult", v).apply()
+
+    /** Bản băm mã PIN để tắt "Ẩn phim 18+" (rỗng = chưa đặt). */
+    var adultPinHash: String
+        get() = sp.getString("adult_pin", "")!!
+        set(v) = sp.edit().putString("adult_pin", v).apply()
+
+    /** Mã TMDB của phim 18+ đã biết (danh sách KKPhim + phim tự phát hiện). */
+    var adultTmdb: Set<String>
+        get() = HashSet(sp.getStringSet("adult_tmdb", emptySet())!!)
+        set(v) = sp.edit().putStringSet("adult_tmdb", HashSet(v)).apply()
+
+    /** Lần cuối tải danh sách phim 18+ từ KKPhim (ms). */
+    var adultTmdbTime: Long
+        get() = sp.getLong("adult_tmdb_time", 0L)
+        set(v) = sp.edit().putLong("adult_tmdb_time", v).apply()
+
 
     var ytUserAgent: String
         get() = sp.getString("yt_ua", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_YT_UA

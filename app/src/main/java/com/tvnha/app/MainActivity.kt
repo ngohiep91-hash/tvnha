@@ -8,14 +8,19 @@ import android.widget.TextView
 import java.util.Calendar
 
 class MainActivity : Activity() {
+    private val idle = IdleTimer(this)
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { idle.reset(); return super.dispatchKeyEvent(event) }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { idle.reset(); return super.dispatchTouchEvent(ev) }
+    override fun onPause() { super.onPause(); idle.stop() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         bind(R.id.card_youtube, YouTubeActivity::class.java)
         bind(R.id.card_iptv, IptvActivity::class.java)
-        bind(R.id.btn_settings, SettingsActivity::class.java)
         bind(R.id.card_movies, MoviesActivity::class.java)
-        if (!Features.MOVIES) findViewById<View>(R.id.card_movies).visibility = View.GONE
+        bind(R.id.btn_settings, SettingsActivity::class.java)
         // Mẹo về remote chỉ hiện trên tivi
         if (!Device.isTv(this)) findViewById<View>(R.id.tip).visibility = View.GONE
         findViewById<View>(R.id.card_youtube).requestFocus()
@@ -23,14 +28,22 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        idle.start()
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        findViewById<TextView>(R.id.greeting).text = when (h) {
+        val hello = when (h) {
             in 5..10 -> "Chào buổi sáng"
             in 11..13 -> "Chào buổi trưa"
             in 14..17 -> "Chào buổi chiều"
             else -> "Chào buổi tối"
         }
+        val greeting = findViewById<TextView>(R.id.greeting)
+        greeting.text = withWeather(hello, WeatherRepo.peek())
+        WeatherRepo.get { w -> if (!isFinishing) greeting.text = withWeather(hello, w) }
     }
+
+    private fun withWeather(hello: String, w: WeatherNow?) =
+        if (w == null || !Prefs.weatherEnabled) hello
+        else "$hello  ·  ${w.temp}° ${WeatherRepo.text(w.code)}  ·  ${w.city}"
 
     private fun bind(id: Int, target: Class<out Activity>) {
         val v = findViewById<View>(id)

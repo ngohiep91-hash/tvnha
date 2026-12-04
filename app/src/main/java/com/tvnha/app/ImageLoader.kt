@@ -17,7 +17,8 @@ object ImageLoader {
     private val exec = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
-    fun load(iv: ImageView, url: String?, target: Int = 160) {
+    /** [fallback]: link dự phòng, chỉ tải khi [url] lỗi (vd ảnh gốc khi bản thu nhỏ không có). */
+    fun load(iv: ImageView, url: String?, target: Int = 160, fallback: String? = null) {
         iv.tag = url
         iv.setImageDrawable(null)
         if (url.isNullOrBlank()) return
@@ -25,7 +26,9 @@ object ImageLoader {
         cache.get(key)?.let { iv.setImageBitmap(it); iv.drawable?.alpha = 255; return }
         if (synchronized(failed) { url in failed }) return
         exec.execute {
-            val bmp = try { decode(Http.getBytes(url), target) } catch (_: Throwable) { null }
+            // Poster đã bị lướt qua (ô đã gắn ảnh khác) thì bỏ, khỏi tải phí mạng
+            if (iv.tag != url) return@execute
+            val bmp = fetch(url, target) ?: fallback?.let { fetch(it, target) }
             if (bmp == null) {
                 synchronized(failed) { failed.add(url) }
                 return@execute
@@ -45,6 +48,9 @@ object ImageLoader {
             }
         }
     }
+
+    private fun fetch(url: String, target: Int): Bitmap? =
+        try { decode(Http.getBytes(url), target) } catch (_: Throwable) { null }
 
     private fun decode(bytes: ByteArray, target: Int): Bitmap? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }

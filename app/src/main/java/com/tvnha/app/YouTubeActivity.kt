@@ -98,7 +98,7 @@ class YouTubeActivity : Activity() {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(this@YouTubeActivity, "Không có trình duyệt để mở liên kết này", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@YouTubeActivity, "Thiết bị chưa có trình duyệt để mở liên kết này", Toast.LENGTH_SHORT).show()
                 }
                 return true
             }
@@ -146,8 +146,8 @@ class YouTubeActivity : Activity() {
 
         if (!Prefs.ytHintShown) {
             Prefs.ytHintShown = true
-            val hint = if (isTv) "Giữ nút Quay lại để mở menu (chỉ nghe, tải lại, thoát)"
-            else "Bấm nút ⋮ ở góc dưới để mở menu (chỉ nghe, tải lại, thoát)"
+            val hint = if (isTv) "Mẹo: giữ nút Quay lại để mở menu"
+            else "Mẹo: chạm nút ⋮ ở góc dưới để mở menu"
             Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
         }
     }
@@ -229,7 +229,7 @@ class YouTubeActivity : Activity() {
     }
 
     private fun showMenu() {
-        val items = arrayOf("Chỉ nghe (tắt hình)", "Tải lại", "Về trang chủ YouTube", "Thoát YouTube")
+        val items = arrayOf("Chỉ nghe tiếng (tắt hình)", "Tải lại trang", "Về trang chủ YouTube", "Thoát YouTube")
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setItems(items) { _, which ->
                 when (which) {

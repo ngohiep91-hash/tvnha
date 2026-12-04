@@ -11,15 +11,32 @@
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/groups"
             android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
             android:layout_marginTop="20dp" android:clipToPadding="false" android:paddingBottom="12dp" />
-        <TextView android:id="@+id/btn_reload" style="@style/RowButton" android:layout_marginTop="8dp" android:text="Làm mới playlist" />
     </LinearLayout>
 
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
         android:layout_marginStart="32dp" android:orientation="vertical">
-        <TextView android:id="@+id/group_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" android:textColor="@color/fg" android:textSize="18sp" android:textStyle="bold" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="OK để xem · giữ OK để thêm/bỏ Yêu thích" android:textColor="@color/fg2" android:textSize="12sp" />
+        <!-- Tên nhóm bên trái · nút đổi danh sách + cập nhật ở góc trên bên phải -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/group_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="@color/fg" android:textSize="18sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="Bấm OK để xem · Giữ OK để lưu vào Yêu thích" android:textColor="@color/fg2" android:textSize="12sp" />
+            </LinearLayout>
+            <FrameLayout android:id="@+id/btn_switch" android:layout_width="44dp" android:layout_height="44dp"
+                android:layout_marginEnd="10dp" android:background="@drawable/round_btn_bg" android:clickable="true" android:focusable="true"
+                android:contentDescription="Danh sách kênh: đổi hoặc thêm link" android:visibility="gone">
+                <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+                    android:duplicateParentState="true" android:src="@drawable/ic_swap" android:tint="@color/card_fg" />
+            </FrameLayout>
+            <FrameLayout android:id="@+id/btn_reload" android:layout_width="44dp" android:layout_height="44dp"
+                android:background="@drawable/round_btn_bg" android:clickable="true" android:focusable="true"
+                android:contentDescription="Cập nhật danh sách kênh">
+                <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+                    android:duplicateParentState="true" android:src="@drawable/ic_refresh" android:tint="@color/card_fg" />
+            </FrameLayout>
+        </LinearLayout>
         <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="16dp">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/channels"
                 android:layout_width="match_parent" android:layout_height="match_parent"

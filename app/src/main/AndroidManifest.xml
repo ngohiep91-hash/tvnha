@@ -37,6 +37,12 @@
         <activity android:name=".IptvActivity" />
         <activity android:name=".MoviesActivity" />
         <activity android:name=".MovieDetailActivity" />
+        <activity
+            android:name=".EmbedPlayerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
+        <activity
+            android:name=".ScreensaverActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
         <activity
             android:name=".PlayerActivity"

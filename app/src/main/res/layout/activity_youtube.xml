@@ -14,8 +14,8 @@
     <LinearLayout android:id="@+id/blackout" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="#000000" android:gravity="center" android:orientation="vertical" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="Đang phát · chế độ chỉ nghe" android:textColor="#33FFFFFF" android:textSize="16sp" />
+            android:text="Đang phát · chỉ nghe tiếng" android:textColor="#33FFFFFF" android:textSize="16sp" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:text="Bấm nút bất kỳ (hoặc chạm) để bật lại hình" android:textColor="#22FFFFFF" android:textSize="13sp" />
+            android:text="Bấm nút bất kỳ hoặc chạm màn hình để xem lại hình" android:textColor="#22FFFFFF" android:textSize="13sp" />
     </LinearLayout>
 </FrameLayout>

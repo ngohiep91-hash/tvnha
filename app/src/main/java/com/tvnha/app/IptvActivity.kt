@@ -18,9 +18,37 @@ import androidx.recyclerview.widget.RecyclerView
 object PlaySession {
     var list: List<Channel> = emptyList()
     var index = 0
+    /** true = đang xem phim (danh sách là các tập), false = kênh IPTV. */
+    var movie = false
+    /** Khi xem phim: mã phim, các nguồn phát và nguồn đang dùng (để gợi ý đổi nguồn khi lỗi). */
+    var movieId: String? = null
+    var movieTitle: String = ""
+    var servers: List<EpisodeServer> = emptyList()
+    var server = 0
+
+    /** Phát phim theo nguồn [i], bắt đầu ở tập [index]. */
+    fun useServer(i: Int, index: Int) {
+        val s = servers[i]
+        server = i
+        movie = true
+        list = s.episodes.map {
+            Channel(name = if (s.episodes.size > 1) "$movieTitle · ${it.name}" else movieTitle,
+                url = it.url, logo = null, group = "", referer = it.referer, userAgent = it.userAgent)
+        }
+        this.index = index.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+    }
+
+    /** Nguồn đang dùng là trình phát web (BingeAPI)? */
+    fun isWebServer(i: Int = server) = servers.getOrNull(i)?.episodes?.firstOrNull()?.type == EpType.WEB
 }
 
 class IptvActivity : Activity() {
+    private val idle = IdleTimer(this)
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { idle.reset(); return super.dispatchKeyEvent(event) }
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { idle.reset(); return super.dispatchTouchEvent(ev) }
+    override fun onPause() { super.onPause(); idle.stop() }
+
     private class Group(val name: String, val items: List<Channel>)
 
     private lateinit var groupsRv: RecyclerView
@@ -60,45 +88,52 @@ class IptvActivity : Activity() {
         channelsRv.layoutManager = GridLayoutManager(this, if (portrait) 1 else 2)
         channelsRv.adapter = channelAdapter
 
-        findViewById<View>(R.id.btn_reload).setOnClickListener { load(force = true) }
+        findViewById<View>(R.id.btn_reload).apply { setOnClickListener { load(force = true) }; Ui.focusScale(this) }
+        findViewById<View>(R.id.btn_switch).apply { setOnClickListener { choosePlaylist() }; Ui.focusScale(this) }
+        // Nút ở màn trống: chưa có danh sách -> thêm link; danh sách lỗi -> đổi / thêm danh sách
         findViewById<View>(R.id.btn_settings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            if (Prefs.playlists.isEmpty()) PlaylistDialogs.edit(this, -1) { usePlaylist(it) } else choosePlaylist()
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (loadedUrl != Prefs.playlistUrl || PlaylistRepo.isStale()) load(force = false)
+        idle.start()
+        updateSwitchButton()
+        if (loadedUrl != Prefs.activeEntry?.url || PlaylistRepo.isStale()) load(force = false)
         else channelAdapter.notifyDataSetChanged()
     }
 
     private fun load(force: Boolean) {
-        val url = Prefs.playlistUrl
+        val url = Prefs.activeEntry?.url.orEmpty()
         loadedUrl = url
         if (url.isBlank()) {
-            showEmpty("Chưa có playlist.\nVào Cài đặt để dán link M3U của bạn.", withSettings = true)
+            showEmpty("Chưa có danh sách kênh.\nThêm đường link danh sách kênh (M3U) để bắt đầu xem.", withSettings = true)
             status.text = ""
             return
         }
         empty.visibility = View.GONE
-        status.text = "Đang tải…"
+        status.text = "Đang tải danh sách kênh…"
         showSkeleton(true)
         PlaylistRepo.load(this, url, force) { r ->
             if (isFinishing) return@load
             showSkeleton(false)
             all = r.channels
             status.text = when {
-                r.error != null && r.fromCache -> "Lỗi mạng · đang dùng bản đã lưu"
-                r.error != null -> "Lỗi: ${r.error}"
-                else -> "${all.size} kênh"
+                r.error != null && r.fromCache -> "Không có mạng · đang hiện danh sách đã lưu"
+                r.error != null -> "Không cập nhật được danh sách kênh"
+                else -> listOfNotNull(
+                    Prefs.activeEntry?.name?.takeIf { Prefs.playlists.size > 1 },
+                    "${all.size} kênh",
+                ).joinToString(" · ")
             }
             if (all.isEmpty()) {
-                showEmpty(if (r.error != null) "Không tải được playlist.\n${r.error}" else "Playlist trống.", withSettings = true)
+                showEmpty(if (r.error != null) "Không tải được danh sách kênh.\nKiểm tra kết nối mạng, hoặc đổi sang danh sách khác." else "Danh sách kênh đang trống.", withSettings = true)
                 groups = emptyList(); groupAdapter.notifyDataSetChanged(); channelAdapter.notifyDataSetChanged()
                 return@load
             }
             buildGroups()
-            if (force) Toast.makeText(this, "Đã làm mới", Toast.LENGTH_SHORT).show()
+            if (force) Toast.makeText(this, "Đã cập nhật danh sách kênh", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -149,10 +184,50 @@ class IptvActivity : Activity() {
         channelsRv.scrollToPosition(0)
     }
 
+    /** Nút danh sách kênh luôn hiện: vừa để đổi danh sách, vừa để thêm link mới. */
+    private fun updateSwitchButton() {
+        findViewById<View>(R.id.btn_switch).visibility = View.VISIBLE
+    }
+
+    /** Chọn danh sách kênh; dòng cuối để thêm link IPTV mới. */
+    private fun choosePlaylist() {
+        val lists = Prefs.playlists
+        val current = lists.indexOf(Prefs.activeEntry)
+        val items = lists.map { it.name } + "＋  Thêm link IPTV mới…"
+        val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (isTv) "Danh sách kênh  ·  giữ OK để sửa / xoá" else "Danh sách kênh  ·  giữ để sửa / xoá")
+            .setSingleChoiceItems(items.toTypedArray(), current) { d, which ->
+                d.dismiss()
+                when {
+                    which == lists.size -> PlaylistDialogs.edit(this, -1) { idx -> usePlaylist(idx) }
+                    which != current -> usePlaylist(which)
+                }
+            }
+            .setNegativeButton("Huỷ", null)
+            .show()
+        // Giữ OK (tivi) / giữ ngón tay (điện thoại) vào một danh sách -> Sửa / Xoá
+        dlg.listView.setOnItemLongClickListener { _, _, pos, _ ->
+            if (pos >= lists.size) return@setOnItemLongClickListener false
+            dlg.dismiss()
+            PlaylistDialogs.manage(this, pos) { activeChanged ->
+                if (activeChanged || Prefs.playlists.isEmpty()) usePlaylist(Prefs.activePlaylist)
+            }
+            true
+        }
+    }
+
+    private fun usePlaylist(i: Int) {
+        Prefs.activePlaylist = i
+        groups = emptyList()
+        selected = 0
+        load(force = false)
+    }
+
     private fun showEmpty(msg: String, withSettings: Boolean) {
         showSkeleton(false)
         empty.visibility = View.VISIBLE
         emptyText.text = msg
+        findViewById<TextView>(R.id.btn_settings).text = if (Prefs.playlists.isEmpty()) "＋  Thêm danh sách kênh" else "Đổi danh sách kênh"
         findViewById<View>(R.id.btn_settings).visibility = if (withSettings) View.VISIBLE else View.GONE
         if (withSettings) findViewById<View>(R.id.btn_settings).requestFocus()
     }
@@ -238,6 +313,7 @@ class IptvActivity : Activity() {
             h.itemView.setOnClickListener {
                 PlaySession.list = current()
                 PlaySession.index = h.bindingAdapterPosition
+                PlaySession.movie = false
                 startActivity(Intent(this@IptvActivity, PlayerActivity::class.java))
             }
             h.itemView.setOnLongClickListener {

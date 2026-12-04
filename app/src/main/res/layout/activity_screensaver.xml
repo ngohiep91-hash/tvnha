@@ -1,0 +1,41 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+
+    <ImageView android:id="@+id/bg_a" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:alpha="0" android:scaleType="centerCrop" />
+    <ImageView android:id="@+id/bg_b" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:alpha="0" android:scaleType="centerCrop" />
+    <View android:id="@+id/scrim" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:alpha="0" android:background="@drawable/saver_scrim" />
+
+    <LinearLayout android:id="@+id/block" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:orientation="vertical">
+        <TextClock android:id="@+id/clock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:fontFamily="sans-serif-thin"
+            android:includeFontPadding="false" android:letterSpacing="-0.02" android:textColor="#F2F2F2" android:textSize="96sp" />
+        <TextView android:id="@+id/date" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:textColor="#D0D0D4" android:textSize="20sp" />
+        <LinearLayout android:id="@+id/weather" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:layout_marginTop="22dp" android:gravity="center_vertical"
+            android:orientation="horizontal" android:visibility="gone">
+            <ImageView android:id="@+id/w_icon" android:layout_width="40dp" android:layout_height="40dp" android:tint="#F2F2F2" />
+            <TextView android:id="@+id/w_temp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="12dp" android:fontFamily="sans-serif-light" android:textColor="#F2F2F2" android:textSize="36sp" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"
+                android:orientation="vertical">
+                <TextView android:id="@+id/w_text" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="#E6E6E6" android:textSize="15sp" />
+                <TextView android:id="@+id/w_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:textColor="#B0B0B4" android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/caption_box" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:orientation="vertical" android:visibility="gone">
+        <TextView android:id="@+id/caption" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:maxWidth="380dp" android:textColor="#E6E6E6" android:textSize="14sp" />
+        <TextView android:id="@+id/credit" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:maxWidth="380dp" android:textColor="#99FFFFFF" android:textSize="11sp" />
+    </LinearLayout>
+</FrameLayout>

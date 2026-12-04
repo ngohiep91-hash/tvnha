@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="movie_gutter">20dp</dimen>
+    <!-- Điện thoại: không có banner, chỉ còn tiêu đề + nút -->
+    <dimen name="movie_hero_height">92dp</dimen>
+    <dimen name="movie_row_pad">14dp</dimen>
+</resources>

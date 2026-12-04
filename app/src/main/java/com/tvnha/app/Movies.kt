@@ -1,15 +1,16 @@
 package com.tvnha.app
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 // ============================================================
-//  LỚP INTERFACE CỦA MỤC PHIM
+//  MỤC PHIM
 //  Giao diện (MoviesActivity, MovieDetailActivity) chỉ làm việc
 //  với các kiểu dữ liệu + interface dưới đây, không biết nguồn.
-//  Muốn thêm nguồn: viết một class implement MovieSource rồi
-//  trả nó ra trong MovieSources.current().
 // ============================================================
 
 data class Movie(
@@ -18,166 +19,616 @@ data class Movie(
     val poster: String?,     // ảnh dọc 2:3
     val backdrop: String?,   // ảnh ngang 16:9
     val year: Int?,
-    val badge: String?,      // nhãn nhỏ góc poster, vd "HD", "Tập 12"
-    val summary: String?,    // mô tả ngắn cho banner
+    val badge: String?,      // nhãn nhỏ góc poster, vd "FHD", "Tập 12"
+    val summary: String?,    // dòng mô tả ngắn cho banner
+    val posterFallback: String? = null,    // ảnh gốc, chỉ tải khi bản thu nhỏ lỗi
+    val backdropFallback: String? = null,
+    /** Khoá TMDB để lọc trùng giữa các nguồn ("m:123" phim lẻ, "tv:456:2023" phim bộ + năm); null = không rõ. */
+    val tmdbKey: String? = null,
 )
 
-data class MovieRow(val title: String, val items: List<Movie>)
+/** [key] != null: hàng này tải thêm được bằng MovieSource.page(key, trang). */
+data class MovieRow(val title: String, val items: List<Movie>, val key: String? = null)
+
+enum class EpType {
+    /** Link .m3u8 phát thẳng bằng ExoPlayer. */
+    HLS,
+    /** Link trang nhúng của VSMOV: lúc bấm xem mới đọc ra link .m3u8 (xem [VsmovResolver]). */
+    VSMOV,
+    /** Trình phát web (BingeAPI) mở trong WebView. */
+    WEB,
+}
 
 data class Episode(
     val name: String,
     val url: String,
+    val type: EpType = EpType.HLS,
     val referer: String? = null,
     val userAgent: String? = null,
 )
 
+/** Một nguồn phát (vd "Vietsub", "Thuyết minh") với danh sách tập riêng. */
+data class EpisodeServer(val name: String, val episodes: List<Episode>)
+
 data class MovieDetail(
     val movie: Movie,
     val description: String,
-    val genres: List<String>,
-    val episodes: List<Episode>,
+    val meta: List<String>,
+    val servers: List<EpisodeServer>,
 )
 
 /** Hợp đồng cho mọi nguồn phim. Các hàm chạy ở luồng nền, được phép chặn và ném lỗi. */
 interface MovieSource {
+    val id: String
     val name: String
     fun home(): List<MovieRow>
+    /** Trang tiếp theo của một hàng (trang đầu là 1). Trả rỗng = hết. */
+    fun page(key: String, page: Int): List<Movie>
     fun search(query: String): List<Movie>
     fun detail(id: String): MovieDetail
+    /** Danh sách để duyệt: thể loại hoặc quốc gia -> (khoá hàng dùng với page(), tên). */
+    fun browse(kind: BrowseKind): List<Pair<String, String>>
 }
+
+enum class BrowseKind(val path: String, val label: String) { GENRE("the-loai", "Thể loại"), COUNTRY("quoc-gia", "Quốc gia") }
 
 object MovieSources {
-    /** Nguồn đang dùng; null = chưa cấu hình. Link .json = danh mục tĩnh, còn lại = Base URL API. */
-    fun current(): MovieSource? {
-        val u = Prefs.movieCatalogUrl.trim().trimEnd('/')
-        if (u.isBlank()) return null
-        return if (u.substringBefore('?').endsWith(".json", ignoreCase = true)) JsonCatalogSource(u) else ApiSource(u)
-    }
+    /** Các nguồn có danh mục, theo thứ tự ưu tiên (thông tin phim lấy từ nguồn đầu tiên có phim). */
+    val all: List<OphimLikeSource> = listOf(KKPhimSource, VsmovSource)
+
+    /** Giao diện dùng kho gộp: trộn các nguồn, chọn nguồn phát ở trang chi tiết. */
+    fun current(): MovieSource = CatalogSource
 }
 
 // ============================================================
-//  Đọc JSON theo định dạng của TV Nhà (dùng chung cho mọi nguồn)
-//  Đặc tả: docs/movie-catalog.md
+//  Phần dùng chung cho các API kiểu "OPhim" (KKPhim, VSMOV):
+//  cùng dạng JSON cho phim, danh sách tập, thể loại, quốc gia.
 // ============================================================
 
-internal object MovieJson {
-    fun JSONObject.str(k: String): String? =
+abstract class OphimLikeSource : MovieSource {
+    protected abstract val rows: List<Pair<String, String>>   // khoá hàng -> tiêu đề
+    protected abstract fun pageUrl(key: String, page: Int): String
+    protected abstract fun searchUrl(q: String): String
+    protected abstract fun detailUrl(slug: String): String
+    /** Đọc danh sách phim từ một phản hồi danh sách / tìm kiếm. */
+    protected abstract fun parseList(root: JSONObject): List<Movie>
+    /** Một tập trong server_data -> Episode (null = bỏ qua). */
+    protected abstract fun episode(e: JSONObject, index: Int): Episode?
+    /** API đặt ảnh dọc ở trường nào (mỗi nguồn một kiểu). */
+    protected open val portraitField = "poster_url"
+    protected open val landscapeField = "thumb_url"
+    /** Cho nguồn đổi link ảnh sang bản nhỏ hơn (mặc định giữ nguyên). */
+    protected open fun shrink(url: String?, portrait: Boolean): String? = url
+    /** Nguồn không tự gắn nhãn 18+ trong danh sách -> cần danh sách mã TMDB (xem AdultFilter). */
+    protected open val needsAdultIds = false
+
+    private val pool = Executors.newFixedThreadPool(3)
+
+    protected fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    protected fun JSONObject.str(k: String): String? =
         if (has(k) && !isNull(k)) optString(k).trim().ifEmpty { null } else null
 
-    fun movie(m: JSONObject, fallbackId: String): Movie? {
-        val title = m.str("title") ?: return null
+    protected fun img(path: String?, cdn: String?): String? = when {
+        path.isNullOrBlank() -> null
+        path.startsWith("http") -> path
+        cdn == null -> null
+        else -> cdn.trimEnd('/') + "/" + path.trimStart('/')
+    }
+
+    /** "Hoàn Tất (16/16)" -> "Full 16/16"; "Full" -> chất lượng (FHD…). */
+    private fun badge(m: JSONObject): String? {
+        val ep = m.str("episode_current")
+        return when {
+            ep == null || ep.equals("Full", true) -> m.str("quality")
+            ep.startsWith("Hoàn Tất", true) -> "Full " + ep.substring(8).replace("(", "").replace(")", "").trim()
+            else -> ep
+        }
+    }
+
+    /**
+     * Khoá lọc trùng giữa các nguồn: "m:123" (phim lẻ) / "tv:456:2023" (phim bộ + năm).
+     * Phim bộ dùng năm thay số mùa vì VSMOV thường không ghi mùa; các mùa khác năm nên không bị gộp nhầm.
+     */
+    private fun tmdbKey(m: JSONObject): String? {
+        val t = m.optJSONObject("tmdb") ?: return null
+        val id = t.optString("id").trim().takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: return null
+        return when (t.optString("type")) {
+            "movie" -> "m:$id"
+            "tv" -> m.optInt("year").takeIf { it > 0 }?.let { "tv:$id:$it" }
+            else -> null
+        }
+    }
+
+    protected fun movie(m: JSONObject, cdn: String?): Movie? {
+        val slug = m.str("slug") ?: return null
+        val title = m.str("name") ?: return null
+        val p = img(m.str(portraitField), cdn)
+        val b = img(m.str(landscapeField), cdn)
+        val ps = shrink(p, true)
+        val bs = shrink(b, false)
         return Movie(
-            id = m.str("id") ?: fallbackId, title = title, poster = m.str("poster"), backdrop = m.str("backdrop"),
-            year = if (m.has("year")) m.optInt("year").takeIf { it > 0 } else null,
-            badge = m.str("badge"), summary = m.str("description"),
+            id = slug, title = title,
+            poster = ps, backdrop = bs,
+            posterFallback = p.takeIf { it != ps }, backdropFallback = b.takeIf { it != bs },
+            year = m.optInt("year").takeIf { it > 0 },
+            badge = badge(m),
+            summary = listOfNotNull(m.str("origin_name"), m.str("lang"), m.str("quality")).joinToString("  ·  ").ifEmpty { null },
+            tmdbKey = tmdbKey(m),
         )
     }
 
-    fun detail(m: JSONObject, movie: Movie): MovieDetail {
-        val genres = m.optJSONArray("genres")?.let { g -> (0 until g.length()).mapNotNull { g.optString(it).ifBlank { null } } }.orEmpty()
-        val eps = ArrayList<Episode>()
-        m.optJSONArray("episodes")?.let { e ->
-            for (k in 0 until e.length()) {
-                val ep = e.optJSONObject(k) ?: continue
-                val u = ep.str("url") ?: continue
-                eps.add(Episode(ep.str("name") ?: "Tập ${k + 1}", u, ep.str("referer"), ep.str("userAgent")))
-            }
-        }
-        if (eps.isEmpty()) m.str("url")?.let { eps.add(Episode("Xem phim", it, m.str("referer"), m.str("userAgent"))) }
-        return MovieDetail(movie, m.str("description").orEmpty(), genres, eps)
-    }
-
-    fun items(arr: JSONArray?, prefix: String): List<Movie> {
+    protected fun items(arr: org.json.JSONArray?, cdn: String?): List<Movie> {
         if (arr == null) return emptyList()
-        val out = ArrayList<Movie>()
-        for (j in 0 until arr.length()) {
-            val m = arr.optJSONObject(j) ?: continue
-            movie(m, "$prefix-$j")?.let { out.add(it) }
+        val hide = Prefs.hideAdult
+        return (0 until arr.length()).mapNotNull { i ->
+            val m = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (hide && AdultFilter.isAdult(m)) null else movie(m, cdn)
         }
-        return out
     }
 
-    fun rows(root: JSONObject): List<MovieRow> {
-        val rowsJ = root.optJSONArray("rows") ?: return emptyList()
-        val out = ArrayList<MovieRow>()
-        for (i in 0 until rowsJ.length()) {
-            val r = rowsJ.optJSONObject(i) ?: continue
-            val items = items(r.optJSONArray("items"), "r$i")
-            if (items.isNotEmpty()) out.add(MovieRow(r.str("title") ?: "Phim", items))
+    override fun page(key: String, page: Int) = parseList(JSONObject(Http.getText(pageUrl(key, page))))
+
+    override fun home(): List<MovieRow> {
+        if (needsAdultIds && Prefs.hideAdult) AdultFilter.refreshIfStale()
+        // Tải song song các hàng; hàng nào lỗi thì bỏ qua, lỗi hết mới báo.
+        val jobs = rows.map { (key, title) -> Triple(key, title, pool.submit(Callable { page(key, 1) })) }
+        var lastError: Throwable? = null
+        val out = jobs.mapNotNull { (key, title, f) ->
+            try {
+                val items = f.get(30, TimeUnit.SECONDS)
+                if (items.isEmpty()) null else MovieRow(title, items, key)
+            } catch (e: Exception) { lastError = e.cause ?: e; null }
         }
+        if (out.isEmpty() && lastError != null) throw lastError!!
         return out
     }
-}
-
-// ============================================================
-//  Nguồn 1: Base URL API (định dạng TV Nhà)
-//    GET {base}/home            -> { "rows": [ { "title", "items": [movie] } ] }
-//    GET {base}/search?q=...    -> { "items": [movie] }
-//    GET {base}/movie/{id}      -> movie (kèm description, genres, url | episodes)
-// ============================================================
-
-class ApiSource(private val base: String) : MovieSource {
-    override val name = "Base URL"
-
-    private fun get(path: String) = JSONObject(Http.getText(base + path))
-
-    override fun home() = MovieJson.rows(get("/home"))
 
     override fun search(query: String): List<Movie> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        return MovieJson.items(get("/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")).optJSONArray("items"), "s")
+        return parseList(JSONObject(Http.getText(searchUrl(q))))
+    }
+
+    protected abstract fun browseUrl(kind: BrowseKind): String
+    private val browseCache = HashMap<BrowseKind, List<Pair<String, String>>>()
+
+    /** Nước hay xem đưa lên đầu (VSMOV có gần 200 quốc gia). */
+    private val topCountries = listOf("viet-nam", "han-quoc", "trung-quoc", "nhat-ban", "thai-lan", "au-my", "my", "anh",
+        "dai-loan", "hong-kong", "an-do", "phap")
+
+    override fun browse(kind: BrowseKind): List<Pair<String, String>> {
+        val all = synchronized(browseCache) { browseCache[kind] } ?: run {
+            val root = JSONObject(Http.getText(browseUrl(kind)))
+            val arr = root.optJSONObject("data")?.optJSONArray("items") ?: root.optJSONArray("items")
+            val list = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
+                val slug = o.str("slug") ?: return@mapNotNull null
+                "${kind.path}/$slug" to (o.str("name") ?: slug)
+            }
+            synchronized(browseCache) { browseCache[kind] = list }
+            list
+        }
+        var out = all
+        // Đang ẩn phim 18+ thì không hiện thể loại 18+
+        if (kind == BrowseKind.GENRE && Prefs.hideAdult) out = out.filter { !it.first.endsWith("/phim-18") }
+        if (kind == BrowseKind.COUNTRY) {
+            fun rank(k: String) = topCountries.indexOf(k.substringAfter('/')).let { if (it < 0) Int.MAX_VALUE else it }
+            out = out.sortedWith(compareBy({ rank(it.first) }, { it.second }))
+        }
+        return out
+    }
+
+    /** Kết quả thô của trang chi tiết ở nguồn này. */
+    class Raw(val json: JSONObject, val movie: Movie, val servers: List<EpisodeServer>)
+
+    /** Chi tiết phim theo slug ở nguồn này; null nếu nguồn không có phim đó. */
+    fun raw(slug: String): Raw? {
+        val root = try { JSONObject(Http.getText(detailUrl(slug))) } catch (e: IOException) {
+            if (e.message?.startsWith("HTTP 404") == true) return null else throw e
+        }
+        val m = root.optJSONObject("movie") ?: return null
+        val movie = movie(m, null) ?: return null
+        val servers = ArrayList<EpisodeServer>()
+        val eps = root.optJSONArray("episodes")
+        if (eps != null) for (i in 0 until eps.length()) {
+            val s = eps.optJSONObject(i) ?: continue
+            val data = s.optJSONArray("server_data") ?: continue
+            val list = (0 until data.length()).mapNotNull { j -> data.optJSONObject(j)?.let { episode(it, j) } }
+            if (list.isNotEmpty()) servers.add(EpisodeServer(cleanServer(s.str("server_name"), i), list))
+        }
+        return Raw(m, movie, servers)
+    }
+
+    /** Slug khác nhau giữa các nguồn: tìm theo tên gốc rồi khớp đúng mã TMDB. */
+    fun findSlug(query: String, tmdbId: String): String? {
+        val root = JSONObject(Http.getText(searchUrl(query)))
+        val arr = root.optJSONObject("data")?.optJSONArray("items") ?: root.optJSONArray("items") ?: return null
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optJSONObject("tmdb")?.optString("id") == tmdbId) return o.str("slug")
+        }
+        return null
+    }
+
+    fun meta(m: JSONObject, movie: Movie): List<String> {
+        fun names(k: String): List<String> {
+            val a = m.optJSONArray(k) ?: return emptyList()
+            return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.str("name") }
+        }
+        return listOfNotNull(
+            movie.year?.toString(), m.str("episode_current"), m.str("time"), m.str("quality"), m.str("lang"),
+        ) + names("country").take(1) + names("category").take(3)
+    }
+
+    fun description(m: JSONObject) = stripHtml(m.str("content").orEmpty())
+
+    override fun detail(id: String): MovieDetail {
+        val r = raw(id) ?: throw IOException("Không tìm thấy phim")
+        if (Prefs.hideAdult && AdultFilter.isAdult(r.json)) {
+            AdultFilter.remember(r.json)   // lần sau ẩn luôn khỏi danh sách
+            throw HiddenAdultException()
+        }
+        val servers = ArrayList(r.servers)
+        // Thêm BingeAPI làm nguồn dự phòng nếu phim có mã TMDB
+        r.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes) }?.let { servers.add(it) }
+        return MovieDetail(r.movie, description(r.json), meta(r.json, r.movie), servers)
+    }
+
+    /** "#Hà Nội (Vietsub)" -> "Vietsub"; "Vietsub\r\n   #1" -> "Vietsub #1". */
+    private fun cleanServer(raw: String?, i: Int): String {
+        val s = raw?.replace(Regex("\\s+"), " ")?.trim() ?: return "Nguồn ${i + 1}"
+        return Regex("\\(([^)]+)\\)").find(s)?.groupValues?.get(1)?.trim() ?: s.trimStart('#').trim().ifEmpty { "Nguồn ${i + 1}" }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun stripHtml(s: String): String {
+        if (s.isBlank()) return ""
+        val sp = if (android.os.Build.VERSION.SDK_INT >= 24) android.text.Html.fromHtml(s, android.text.Html.FROM_HTML_MODE_LEGACY)
+        else android.text.Html.fromHtml(s)
+        return sp.toString().replace(Regex("\\s+"), " ").trim()
+    }
+}
+
+// ============================================================
+//  KKPhim — https://kkphim.com/api-document
+//    GET /v1/api/danh-sach/{loại}?page=&limit=   -> data.items
+//    GET /v1/api/tim-kiem?keyword=&limit=          -> data.items
+//    GET /phim/{slug}                              -> movie + episodes (có link_m3u8)
+//  Ảnh trong /v1/api là đường dẫn tương đối, ghép với data.APP_DOMAIN_CDN_IMAGE.
+// ============================================================
+
+object KKPhimSource : OphimLikeSource() {
+    override val id = "kkphim"
+    override val name = "KKPhim"
+
+    private const val API = "https://phimapi.com"
+    private const val CDN = "https://phimimg.com"
+
+    override val rows = listOf(
+        "danh-sach/phim-moi-cap-nhat" to "Mới cập nhật",
+        "danh-sach/phim-bo" to "Phim bộ",
+        "danh-sach/phim-le" to "Phim lẻ",
+        "danh-sach/hoat-hinh" to "Hoạt hình",
+        "danh-sach/tv-shows" to "TV Shows",
+    )
+
+    // Khoá hàng dạng "danh-sach/phim-bo", "the-loai/hanh-dong", "quoc-gia/han-quoc"
+    override fun pageUrl(key: String, page: Int) =
+        "$API/v1/api/${key.substringBefore('/')}/${enc(key.substringAfter('/'))}?page=$page&limit=24"
+    override fun browseUrl(kind: BrowseKind) = "$API/${kind.path}"
+    override fun searchUrl(q: String) = "$API/v1/api/tim-kiem?keyword=${enc(q)}&limit=60"
+    override fun detailUrl(slug: String) = "$API/phim/${enc(slug).replace("+", "%20")}"
+
+    override fun parseList(root: JSONObject): List<Movie> {
+        val data = root.optJSONObject("data") ?: return emptyList()
+        return items(data.optJSONArray("items"), data.str("APP_DOMAIN_CDN_IMAGE") ?: CDN)
+    }
+
+    override fun episode(e: JSONObject, index: Int): Episode? {
+        val url = e.str("link_m3u8") ?: return null
+        return Episode(e.str("name") ?: "Tập ${index + 1}", url)
+    }
+}
+
+// ============================================================
+//  VSMOV — https://vsmov.com/api-document
+//    GET /api/danh-sach/{loại}?page=       -> items (20 phim/trang)
+//    GET /api/the-loai/{thể loại}?page=    -> items
+//    GET /api/tim-kiem?keyword=&limit=     -> items
+//    GET /api/phim/{slug}                  -> movie + episodes (chỉ có link_embed)
+//  Ảnh: poster_url là ảnh NGANG, thumb_url là ảnh DỌC (ngược với KKPhim).
+// ============================================================
+
+object VsmovSource : OphimLikeSource() {
+    override val id = "vsmov"
+    override val name = "VSMOV"
+
+    private const val API = "https://vsmov.com/api"
+
+    override val portraitField = "thumb_url"
+    override val landscapeField = "poster_url"
+    override val needsAdultIds = true
+
+    // Ảnh VSMOV lấy từ TMDB nhưng là bản gốc rất nặng (poster ~400 KB, ảnh nền 4K ~900 KB).
+    // Tên file là mã ảnh TMDB (27 ký tự) -> lấy bản đã thu nhỏ từ CDN của TMDB (~60 KB).
+    private val tmdbName = Regex("(?:^|/)(?:poster_|thumb_|backdrop_)?([A-Za-z0-9]{27})\\.(?:jpe?g|png|webp)$")
+
+    override fun shrink(url: String?, portrait: Boolean): String? {
+        val id = url?.let { tmdbName.find(it)?.groupValues?.get(1) } ?: return url
+        return "https://image.tmdb.org/t/p/${if (portrait) "w342" else "w780"}/$id.jpg"
+    }
+
+    override val rows = listOf(
+        "danh-sach/phim-moi-cap-nhat" to "Mới cập nhật",
+        "danh-sach/phim-chieu-rap" to "Phim chiếu rạp",
+        "danh-sach/phim-bo" to "Phim bộ",
+        "danh-sach/phim-le" to "Phim lẻ",
+        "the-loai/hoat-hinh" to "Hoạt hình",
+    )
+
+    // Khoá hàng đã gồm đường dẫn ("danh-sach/phim-bo"), chỉ mã hoá phần tên
+    override fun pageUrl(key: String, page: Int) =
+        "$API/${key.substringBefore('/')}/${enc(key.substringAfter('/'))}?page=$page"
+    override fun searchUrl(q: String) = "$API/tim-kiem?keyword=${enc(q)}&limit=60"
+    override fun browseUrl(kind: BrowseKind) = "$API/${kind.path}"
+    override fun detailUrl(slug: String) = "$API/phim/${enc(slug).replace("+", "%20")}"
+
+    override fun parseList(root: JSONObject): List<Movie> = items(root.optJSONArray("items"), root.str("pathImage"))
+
+    override fun episode(e: JSONObject, index: Int): Episode? {
+        val name = e.str("name")?.let { if (it.all(Char::isDigit)) "Tập $it" else it } ?: "Tập ${index + 1}"
+        e.str("link_m3u8")?.let { return Episode(name, it) }
+        val embed = e.str("link_embed") ?: return null
+        return Episode(name, embed, if (VsmovResolver.handles(embed)) EpType.VSMOV else EpType.WEB)
+    }
+}
+
+/**
+ * Trang nhúng VSMOV (https://vN.streamvsmov.com/video/{mã}) không cho link .m3u8 trong API.
+ * Link thật: signedMasterUrl trong trang (nếu bật ký URL, có hạn dùng) hoặc {host}/stream/{mã}/master.m3u8.
+ * Gọi lúc bấm xem (luồng nền) để link ký luôn còn hạn.
+ */
+object VsmovResolver {
+    private val embedRe = Regex("^(https?://[^/]*streamvsmov\\.com)/video/([\\w-]+)")
+
+    fun handles(url: String) = embedRe.containsMatchIn(url)
+
+    fun resolve(embed: String): String {
+        val m = embedRe.find(embed) ?: return embed
+        val fallback = "${m.groupValues[1]}/stream/${m.groupValues[2]}/master.m3u8"
+        val html = try { Http.getText(embed) } catch (_: Exception) { return fallback }
+        val signedOn = Regex("enableSignedUrl:\\s*true").containsMatchIn(html)
+        val signed = Regex("signedMasterUrl:\\s*\"([^\"]+)\"").find(html)?.groupValues?.get(1)
+        if (signedOn && signed != null) {
+            // Chuỗi trong JS có thể có "\/" hoặc "&"
+            return try { org.json.JSONTokener("\"$signed\"").nextValue() as String } catch (_: Exception) { signed.replace("\\/", "/") }
+        }
+        return fallback
+    }
+}
+
+/**
+ * BingeAPI — https://bingeapi.com/docs/
+ * Chỉ là trình phát nhúng (iframe) theo mã TMDB, không có danh mục/tìm kiếm,
+ * nên được thêm làm một nguồn phát phụ cho phim đã có mã TMDB.
+ *   /embed/movie/{tmdb}            phim lẻ
+ *   /embed/tv/{tmdb}/{mùa}/{tập}   phim bộ
+ */
+object BingeApi {
+    private const val BASE = "https://bingeapi.st/embed"
+    /** Phụ đề tiếng Việt (lấy thêm từ OpenSubtitles nếu server không có), giao diện tối, app tự lo chuyển tập. */
+    private const val OPTS = "sub_lang=vie&sub_os=1&theme=dark&episodes=0&next=0&autonext=0"
+
+    fun movieUrl(tmdb: String) = "$BASE/movie/$tmdb?$OPTS"
+    fun tvUrl(tmdb: String, season: Int, ep: Int) = "$BASE/tv/$tmdb/$season/$ep?$OPTS"
+
+    /** Dựng server BingeAPI từ khối "tmdb" của phim; số tập lấy theo server đầu tiên. */
+    fun server(tmdb: JSONObject, ref: List<Episode>?): EpisodeServer? {
+        val id = tmdb.optString("id").trim().takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: return null
+        val name = "BingeAPI · phụ đề"
+        return when (tmdb.optString("type")) {
+            "movie" -> EpisodeServer(name, listOf(Episode("Full", movieUrl(id), EpType.WEB)))
+            "tv" -> {
+                val season = tmdb.optInt("season", 1).coerceAtLeast(1)
+                val count = ref?.size?.takeIf { it > 0 } ?: return null
+                val eps = (0 until count).map { i ->
+                    // Lấy số tập trong tên ("Tập 05" -> 5), không có thì theo thứ tự
+                    val n = ref[i].name.let { Regex("\\d+").find(it)?.value?.toIntOrNull() } ?: (i + 1)
+                    Episode("Tập $n", tvUrl(id, season, n), EpType.WEB)
+                }
+                EpisodeServer(name, eps)
+            }
+            else -> null
+        }
+    }
+}
+
+/** Phim bị ẩn vì đang bật "Ẩn phim 18+". */
+class HiddenAdultException : IOException("Phim này đã được ẩn (18+).\nCó thể tắt trong Cài đặt → Phim → Ẩn phim 18+.")
+
+/**
+ * Nhận biết phim 18+ — nhẹ nhất có thể, không gọi thêm API cho từng phim:
+ *  1. KKPhim có thể loại "phim-18", và mỗi phim trong danh sách đã kèm thể loại.
+ *  2. VSMOV không có nhãn 18+, nhưng dùng chung mã TMDB với KKPhim -> lấy danh sách mã TMDB
+ *     của thể loại "phim-18" bên KKPhim (≈80 phim, vài yêu cầu nhỏ, 1 ngày tải lại 1 lần).
+ *  3. Trang chi tiết có từ khoá TMDB ("sexy", "erotic"…) -> phát hiện thêm, nhớ mã TMDB lại
+ *     để lần sau ẩn khỏi danh sách.
+ */
+object AdultFilter {
+    private const val CATEGORY = "phim-18"
+    private const val MAX_AGE = 24 * 60 * 60 * 1000L
+    private val KEYWORDS = setOf(
+        "sexy", "sex", "erotic", "erotica", "erotic movie", "erotic thriller", "softcore", "soft porn",
+        "pornography", "porn", "nudity", "nudism", "naturism", "risqué", "phim risqué", "lust", "sex with a minor",
+        "adult film", "adult content", "sexploitation", "phim 18+", "18+",
+    )
+
+    @Volatile private var ids: Set<String>? = null
+
+    private fun known(): Set<String> = ids ?: Prefs.adultTmdb.also { ids = it }
+
+    private fun tmdbId(m: JSONObject): String? =
+        m.optJSONObject("tmdb")?.optString("id")?.trim()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+
+    fun isAdult(m: JSONObject): Boolean {
+        m.optJSONArray("category")?.let { a ->
+            for (i in 0 until a.length()) if (a.optJSONObject(i)?.optString("slug") == CATEGORY) return true
+        }
+        tmdbId(m)?.let { if (it in known()) return true }
+        m.optJSONArray("keywords")?.let { a ->
+            for (i in 0 until a.length()) {
+                val k = a.optString(i).trim().lowercase()
+                if (k in KEYWORDS || k.contains("erotic") || k.contains("porn") || k.contains("softcore")) return true
+            }
+        }
+        return false
+    }
+
+    /** Ghi nhớ mã TMDB của phim vừa phát hiện là 18+. */
+    @Synchronized fun remember(m: JSONObject) {
+        val id = tmdbId(m) ?: return
+        val now = known()
+        if (id in now) return
+        val next = now + id
+        ids = next
+        Prefs.adultTmdb = next
+    }
+
+    /** Tải lại danh sách mã TMDB phim 18+ từ KKPhim nếu đã quá 1 ngày (chạy ở luồng nền). */
+    @Synchronized fun refreshIfStale() {
+        if (System.currentTimeMillis() - Prefs.adultTmdbTime < MAX_AGE) return
+        try {
+            val found = HashSet<String>()
+            var page = 1
+            var pages = 1
+            while (page <= pages && page <= 10) {
+                val data = JSONObject(Http.getText("https://phimapi.com/v1/api/the-loai/$CATEGORY?page=$page&limit=64"))
+                    .optJSONObject("data") ?: break
+                val arr = data.optJSONArray("items") ?: break
+                for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { tmdbId(it) }?.let { found.add(it) }
+                pages = data.optJSONObject("params")?.optJSONObject("pagination")?.optInt("totalPages", 1) ?: 1
+                page++
+            }
+            if (found.isEmpty()) return
+            val next = known() + found   // giữ cả phim tự phát hiện trước đó
+            ids = next
+            Prefs.adultTmdb = next
+            Prefs.adultTmdbTime = System.currentTimeMillis()
+        } catch (_: Exception) {
+            // Mất mạng: dùng danh sách đã lưu, lần sau thử lại
+        }
+    }
+}
+
+// ============================================================
+//  Kho phim gộp: trộn KKPhim + VSMOV ở trang chính, tìm kiếm, thể loại;
+//  lọc trùng theo slug và mã TMDB. Mở phim -> lấy tập từ mọi nguồn,
+//  người dùng chọn nguồn phát ("KKPhim · Vietsub", "VSMOV · Vietsub #1", "BingeAPI · phụ đề").
+// ============================================================
+
+object CatalogSource : MovieSource {
+    override val id = "all"
+    override val name = "Tất cả nguồn"
+
+    private val sources get() = MovieSources.all
+    private val pool = Executors.newFixedThreadPool(6)
+
+    /**
+     * Khoá hàng: "danh-sach/phim-bo" = cùng đường dẫn ở mọi nguồn;
+     * hoặc riêng từng nguồn: "kkphim=danh-sach/hoat-hinh;vsmov=the-loai/hoat-hinh".
+     */
+    private val rows = listOf(
+        "danh-sach/phim-moi-cap-nhat" to "Mới cập nhật",
+        "danh-sach/phim-chieu-rap" to "Phim chiếu rạp",
+        "danh-sach/phim-bo" to "Phim bộ",
+        "danh-sach/phim-le" to "Phim lẻ",
+        "kkphim=danh-sach/hoat-hinh;vsmov=the-loai/hoat-hinh" to "Hoạt hình",
+        "kkphim=danh-sach/tv-shows" to "TV Shows",
+    )
+
+    private fun paths(key: String): List<Pair<OphimLikeSource, String>> =
+        if ('=' !in key) sources.map { it to key }
+        else key.split(';').mapNotNull { part ->
+            val src = sources.firstOrNull { it.id == part.substringBefore('=') } ?: return@mapNotNull null
+            src to part.substringAfter('=')
+        }
+
+    /** Chạy song song cho từng nguồn; nguồn lỗi thì bỏ qua, lỗi hết mới báo. */
+    private fun <T> each(jobs: List<() -> T>): List<T> {
+        val fs = jobs.map { pool.submit(Callable { it() }) }
+        var err: Throwable? = null
+        val out = fs.mapNotNull { f -> try { f.get(30, TimeUnit.SECONDS) } catch (e: Exception) { err = e.cause ?: e; null } }
+        if (out.isEmpty() && err != null) throw err!!
+        return out
+    }
+
+    /** Trộn xen kẽ các danh sách, bỏ phim trùng (cùng slug hoặc cùng mã TMDB). */
+    private fun merge(lists: List<List<Movie>>): List<Movie> {
+        val ids = HashSet<String>()
+        val tmdb = HashSet<String>()
+        val out = ArrayList<Movie>()
+        val max = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until max) for (l in lists) {
+            val m = l.getOrNull(i) ?: continue
+            if (m.id in ids || (m.tmdbKey != null && m.tmdbKey in tmdb)) continue
+            ids.add(m.id); m.tmdbKey?.let { tmdb.add(it) }
+            out.add(m)
+        }
+        return out
+    }
+
+    override fun page(key: String, page: Int): List<Movie> =
+        merge(each(paths(key).map { (src, path) -> { src.page(path, page) } }))
+
+    override fun home(): List<MovieRow> {
+        if (Prefs.hideAdult) AdultFilter.refreshIfStale()
+        val jobs = rows.map { (key, title) -> Triple(key, title, pool.submit(Callable { page(key, 1) })) }
+        var err: Throwable? = null
+        val out = jobs.mapNotNull { (key, title, f) ->
+            try { f.get(40, TimeUnit.SECONDS).takeIf { it.isNotEmpty() }?.let { MovieRow(title, it, key) } }
+            catch (e: Exception) { err = e.cause ?: e; null }
+        }
+        if (out.isEmpty() && err != null) throw err!!
+        return out
+    }
+
+    override fun search(query: String): List<Movie> {
+        if (query.isBlank()) return emptyList()
+        return merge(each(sources.map { src -> { src.search(query) } }))
+    }
+
+    /** Gộp thể loại / quốc gia của các nguồn theo đường dẫn (cùng slug thì là một). */
+    override fun browse(kind: BrowseKind): List<Pair<String, String>> {
+        val seen = LinkedHashMap<String, String>()
+        each(sources.map { src -> { src.browse(kind) } }).forEach { list -> list.forEach { (k, n) -> if (k !in seen) seen[k] = n } }
+        val all = seen.toList()
+        // Giữ thứ tự ưu tiên quốc gia của nguồn đầu; thể loại xếp theo tên
+        return if (kind == BrowseKind.GENRE) all.sortedBy { it.second } else all
     }
 
     override fun detail(id: String): MovieDetail {
-        val m = get("/movie/" + java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20"))
-        val movie = MovieJson.movie(m, id) ?: throw IOException("Dữ liệu phim không hợp lệ")
-        return MovieJson.detail(m, movie)
-    }
-}
-
-// ============================================================
-//  Nguồn 2: danh mục tĩnh — một file .json chứa toàn bộ phim
-// ============================================================
-
-class JsonCatalogSource(private val url: String) : MovieSource {
-    override val name = "Danh mục JSON"
-
-    private class Catalog(val rows: List<MovieRow>, val details: Map<String, MovieDetail>)
-
-    private companion object {
-        @Volatile var cacheUrl: String? = null
-        @Volatile var cache: Catalog? = null
-        @Volatile var cacheTime = 0L
-        const val MAX_AGE = 30 * 60 * 1000L
-    }
-
-    private fun catalog(): Catalog {
-        val c = cache
-        if (c != null && cacheUrl == url && System.currentTimeMillis() - cacheTime < MAX_AGE) return c
-        val root = JSONObject(Http.getText(url))
-        val details = LinkedHashMap<String, MovieDetail>()
-        val rowsJ = root.optJSONArray("rows") ?: JSONArray()
-        for (i in 0 until rowsJ.length()) {
-            val arr = rowsJ.optJSONObject(i)?.optJSONArray("items") ?: continue
-            for (j in 0 until arr.length()) {
-                val m = arr.optJSONObject(j) ?: continue
-                val movie = MovieJson.movie(m, "r$i-$j") ?: continue
-                if (movie.id !in details) details[movie.id] = MovieJson.detail(m, movie)
-            }
+        // 1. Hỏi cùng slug ở mọi nguồn (song song)
+        val found = each(sources.map { src -> { src to (try { src.raw(id) } catch (_: Exception) { null }) } })
+            .toMap().toMutableMap()
+        val primary = sources.firstNotNullOfOrNull { found[it] } ?: throw IOException("Không tìm thấy phim")
+        // 2. Nguồn chưa có (slug khác): tìm theo tên gốc + mã TMDB
+        val tm = primary.json.optJSONObject("tmdb")?.optString("id")?.takeIf { it.isNotBlank() }
+        val origin = primary.json.optString("origin_name").ifBlank { primary.movie.title }
+        if (tm != null) sources.filter { found[it] == null }.forEach { src ->
+            found[src] = try { src.findSlug(origin, tm)?.let { src.raw(it) } } catch (_: Exception) { null }
         }
-        val parsed = Catalog(MovieJson.rows(root), details)
-        cache = parsed; cacheUrl = url; cacheTime = System.currentTimeMillis()
-        return parsed
+        // 3. Ẩn 18+: xét thông tin của mọi nguồn (KKPhim có thể loại, VSMOV có từ khoá)
+        if (Prefs.hideAdult) found.values.filterNotNull().firstOrNull { AdultFilter.isAdult(it.json) }?.let {
+            found.values.filterNotNull().forEach { r -> AdultFilter.remember(r.json) }
+            throw HiddenAdultException()
+        }
+        // 4. Danh sách nguồn phát: "KKPhim · Vietsub", "VSMOV · Vietsub #1", … + BingeAPI
+        val servers = ArrayList<EpisodeServer>()
+        for (src in sources) found[src]?.servers?.forEach { servers.add(EpisodeServer("${src.name} · ${it.name}", it.episodes)) }
+        primary.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes) }?.let { servers.add(it) }
+        val desc = sources.firstNotNullOfOrNull { s -> found[s]?.let { s.description(it.json) }?.takeIf { it.isNotBlank() } }.orEmpty()
+        val src0 = sources.first { found[it] === primary }
+        return MovieDetail(primary.movie, desc, src0.meta(primary.json, primary.movie), servers)
     }
-
-    override fun home() = catalog().rows
-
-    override fun search(query: String): List<Movie> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        return catalog().details.values.map { it.movie }.filter { it.title.contains(q, ignoreCase = true) }
-    }
-
-    override fun detail(id: String) = catalog().details[id] ?: throw IOException("Không tìm thấy phim")
 }
