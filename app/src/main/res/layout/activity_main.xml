@@ -9,8 +9,17 @@
             android:textColor="@color/fg2" android:textSize="15sp" />
     </LinearLayout>
 
-    <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end"
-        android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="@color/fg" android:textSize="32sp" />
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextClock android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="@color/fg" android:textSize="32sp" />
+        <FrameLayout android:id="@+id/btn_settings" android:layout_width="44dp" android:layout_height="44dp"
+            android:layout_marginStart="18dp" android:background="@drawable/round_btn_bg"
+            android:clickable="true" android:focusable="true" android:contentDescription="Cài đặt">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+                android:duplicateParentState="true" android:src="@drawable/ic_gear" android:tint="@color/card_fg" />
+        </FrameLayout>
+    </LinearLayout>
 
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_gravity="center" android:orientation="horizontal">
@@ -23,18 +32,18 @@
 
         <LinearLayout android:id="@+id/card_iptv" style="@style/Card">
             <ImageView style="@style/CardIcon" android:src="@drawable/ic_tv" />
-            <TextView style="@style/CardTitle" android:text="Thể thao" />
+            <TextView style="@style/CardTitle" android:text="IPTV" />
             <TextView style="@style/CardSub" android:text="Kênh trực tiếp từ playlist" />
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/card_settings" style="@style/Card">
-            <ImageView style="@style/CardIcon" android:src="@drawable/ic_sliders" />
-            <TextView style="@style/CardTitle" android:text="Cài đặt" />
-            <TextView style="@style/CardSub" android:text="Tuỳ chọn YouTube" />
+        <LinearLayout android:id="@+id/card_movies" style="@style/Card">
+            <ImageView style="@style/CardIcon" android:src="@drawable/ic_film" />
+            <TextView style="@style/CardTitle" android:text="Phim" />
+            <TextView style="@style/CardSub" android:text="Thư viện phim" />
         </LinearLayout>
     </LinearLayout>
 
-    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
+    <TextView android:id="@+id/tip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|start"
         android:text="Mẹo: trong YouTube, giữ nút Quay lại để mở menu nhanh."
         android:textColor="@color/fg2" android:textSize="13sp" />
 </FrameLayout>

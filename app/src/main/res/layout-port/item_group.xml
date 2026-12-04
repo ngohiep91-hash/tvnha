@@ -1,0 +1,12 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="4dp"
+    android:background="@drawable/chip_bg" android:clickable="true" android:focusable="true"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="9dp" android:paddingBottom="9dp">
+    <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:duplicateParentState="true" android:maxWidth="200dp" android:ellipsize="end" android:singleLine="true"
+        android:textColor="@color/card_fg" android:textSize="14sp" />
+    <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="6dp" android:duplicateParentState="true"
+        android:textColor="@color/card_sub" android:textSize="12sp" />
+</LinearLayout>

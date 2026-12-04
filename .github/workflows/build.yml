@@ -13,7 +13,19 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
+      - name: Chuẩn bị khoá ký
+        env:
+          KEYSTORE_B64: ${{ secrets.TVNHA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Thiếu secret TVNHA_KEYSTORE_BASE64 — xem hướng dẫn trong docs/signing.md"; exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvnha-release.p12"
+      - name: Build APK
+        env:
+          TVNHA_KEYSTORE_PATH: ${{ runner.temp }}/tvnha-release.p12
+          TVNHA_KEYSTORE_PASSWORD: ${{ secrets.TVNHA_KEYSTORE_PASSWORD }}
+        run: chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
       - name: Đặt tên file APK
         run: cp app/build/outputs/apk/release/app-release.apk TVNha-1.0.${{ github.run_number }}.apk
       - name: Đăng lên Releases

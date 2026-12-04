@@ -17,13 +17,27 @@ android {
         versionName = "1.0.$build"
     }
 
+    // Khoá ký cố định (lấy từ GitHub Secrets khi build trên CI) để bản mới cài đè được bản cũ.
+    // Không có biến môi trường -> dùng khoá debug (chỉ để build thử trên máy).
+    val keystorePath = System.getenv("TVNHA_KEYSTORE_PATH")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storeType = "pkcs12"
+                storePassword = System.getenv("TVNHA_KEYSTORE_PASSWORD")
+                keyAlias = "tvnha"
+                keyPassword = System.getenv("TVNHA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // App cá nhân: ký bằng debug key để cài thẳng APK
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

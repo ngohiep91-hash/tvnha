@@ -1,0 +1,13 @@
+<resources>
+    <!-- Màn dọc (điện thoại): hàng cài đặt giãn hết chiều ngang -->
+    <style name="SwitchRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">6dp</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:background">@drawable/row_bg</item>
+        <item name="android:textColor">@color/card_fg</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

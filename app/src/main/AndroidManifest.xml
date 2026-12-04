@@ -13,7 +13,12 @@
         android:banner="@drawable/banner"
         android:theme="@style/Theme.TVNha"
         android:hardwareAccelerated="true"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        xmlns:tools="http://schemas.android.com/tools"
+        tools:targetApi="31">
 
         <activity
             android:name=".MainActivity"
@@ -30,6 +35,8 @@
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
 
         <activity android:name=".IptvActivity" />
+        <activity android:name=".MoviesActivity" />
+        <activity android:name=".MovieDetailActivity" />
 
         <activity
             android:name=".PlayerActivity"

@@ -19,6 +19,10 @@ object Prefs {
         get() = sp.getString("playlist_url", "")!!
         set(v) = sp.edit().putString("playlist_url", v).apply()
 
+    var movieCatalogUrl: String
+        get() = sp.getString("movie_catalog_url", "")!!
+        set(v) = sp.edit().putString("movie_catalog_url", v).apply()
+
     var cachedPlaylistUrl: String
         get() = sp.getString("cached_url", "")!!
         set(v) = sp.edit().putString("cached_url", v).apply()
@@ -32,7 +36,7 @@ object Prefs {
         set(v) = sp.edit().putBoolean("hide_shorts", v).apply()
 
     var sponsorBlock: Boolean
-        get() = sp.getBoolean("sponsor_block", true)
+        get() = sp.getBoolean("sponsor_block", false)
         set(v) = sp.edit().putBoolean("sponsor_block", v).apply()
 
     var highQuality: Boolean

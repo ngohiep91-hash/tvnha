@@ -1,6 +1,6 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:paddingStart="56dp" android:paddingEnd="56dp"
         android:paddingTop="40dp" android:paddingBottom="48dp">
 
@@ -18,19 +18,24 @@
                 android:textColor="@color/fg" android:textColorHint="@color/fg2" android:textSize="16sp" />
             <TextView android:id="@+id/save" style="@style/RowButton" android:layout_marginStart="12dp" android:text="Lưu" />
         </LinearLayout>
-        </LinearLayout>
-
-        <TextView style="@style/Section" android:text="YOUTUBE" />
-        <Switch android:id="@+id/sw_ads" style="@style/SwitchRow" android:text="Chặn quảng cáo" />
-        <Switch android:id="@+id/sw_shorts" style="@style/SwitchRow" android:text="Ẩn Shorts" />
-        <Switch android:id="@+id/sw_sponsor" style="@style/SwitchRow" android:text="Tự bỏ qua đoạn tài trợ (SponsorBlock)" />
-        <Switch android:id="@+id/sw_hq" style="@style/SwitchRow" android:text="Chất lượng cao (VP9) · tắt nếu video giật hoặc lỗi" />
-
+        <TextView android:id="@+id/movie_section_title" style="@style/Section" android:text="NGUỒN PHIM (Base URL)" />
+        <EditText android:id="@+id/movie_url" android:layout_width="560dp" android:layout_height="wrap_content"
+            android:background="@drawable/field_bg" android:hint="https://api.example.com/v1" android:importantForAutofill="no"
+            android:inputType="textUri" android:padding="16dp" android:singleLine="true"
+            android:textColor="@color/fg" android:textColorHint="@color/fg2" android:textSize="16sp" />
         <TextView style="@style/Section" android:text="USER-AGENT YOUTUBE (chỉ sửa khi YouTube không mở được)" />
         <EditText android:id="@+id/ua" android:layout_width="560dp" android:layout_height="wrap_content"
             android:background="@drawable/field_bg" android:importantForAutofill="no" android:inputType="text"
             android:padding="16dp" android:singleLine="true" android:textColor="@color/fg" android:textSize="13sp" />
         <TextView android:id="@+id/ua_reset" style="@style/RowButton" android:layout_marginTop="8dp" android:text="Khôi phục mặc định" />
+
+        </LinearLayout>
+
+        <TextView style="@style/Section" android:text="YOUTUBE" />
+        <Switch android:id="@+id/sw_ads" style="@style/SwitchRow" android:text="Chặn quảng cáo" />
+        <Switch android:id="@+id/sw_shorts" style="@style/SwitchRow" android:text="Ẩn Shorts" />
+        <Switch android:id="@+id/sw_sponsor" style="@style/SwitchRow" android:text="Tự bỏ qua đoạn tài trợ (SponsorBlock) · gửi mã video tới SponsorBlock" />
+        <Switch android:id="@+id/sw_hq" style="@style/SwitchRow" android:text="Chất lượng cao (VP9) · tắt nếu video giật hoặc lỗi" />
 
         <TextView style="@style/Section" android:text="DỮ LIỆU" />
         <TextView android:id="@+id/clear_yt" style="@style/RowButton" android:text="Đăng xuất &amp; xoá dữ liệu YouTube" />

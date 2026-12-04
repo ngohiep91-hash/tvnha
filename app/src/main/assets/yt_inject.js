@@ -6,13 +6,15 @@
 (function () {
   if (window.__tvnhaLoaded) return;
   window.__tvnhaLoaded = true;
-  var cfg = window.__TVNHA__ || { adBlock: true, hideShorts: true, sponsorBlock: true, hq: false };
+  var cfg = window.__TVNHA__ || { adBlock: true, hideShorts: true, sponsorBlock: false, hq: false, tv: true };
+  var isTvUi = cfg.tv !== false; // false = điện thoại (m.youtube.com)
 
   // ---------- Khai báo định dạng video giống tivi thật (Cobalt) ----------
   // YouTube TV hỏi khả năng giải mã kèm tham số (width, eotf, ...) và cài "câu hỏi bẫy"
   // (width=99999, eotf=catavision...). WebView trả lời "có" cho tất cả nên YouTube báo
   // "video format is not supported". Ở đây trả lời như một tivi 1080p thật.
   (function patchCodecs() {
+    if (!isTvUi) return; // chỉ cần cho giao diện TV
     if (!window.MediaSource || !MediaSource.isTypeSupported) return;
     var orig = MediaSource.isTypeSupported.bind(MediaSource);
     var MAX_W = 1920, MAX_H = 1080, MAX_FPS = 60;
@@ -53,6 +55,29 @@
       try { return check(type); } catch (e) { return false; }
     };
   })();
+
+  // ---------- Bản di động (m.youtube.com): ẩn bằng CSS ----------
+  if (!isTvUi) {
+    var css = '';
+    if (cfg.adBlock) css +=
+      'ytm-promoted-sparkles-web-renderer,ytm-promoted-video-renderer,ad-slot-renderer,ytm-companion-ad-renderer,' +
+      'ytm-statement-banner-renderer,.ytm-promoted-sparkles-text-search-renderer,ytm-ad-slot-renderer{display:none!important}';
+    if (cfg.hideShorts) css +=
+      'ytm-reel-shelf-renderer,ytm-shorts-lockup-view-model,ytm-shorts-lockup-view-model-v2,' +
+      'ytm-rich-section-renderer:has(ytm-reel-shelf-renderer),ytm-rich-section-renderer:has(ytm-shorts-lockup-view-model),' +
+      'ytm-video-with-context-renderer:has(a[href^="/shorts/"]),ytm-pivot-bar-item-renderer:has(.pivot-shorts),' +
+      'ytm-chip-cloud-chip-renderer:has([aria-label="Shorts"]){display:none!important}';
+    var addStyle = function () {
+      var root = document.head || document.documentElement;
+      if (!root) return false;
+      var st = document.createElement('style');
+      st.id = 'tvnha-style';
+      st.textContent = css;
+      root.appendChild(st);
+      return true;
+    };
+    if (css && !addStyle()) document.addEventListener('DOMContentLoaded', addStyle);
+  }
 
   // ---------- Lọc dữ liệu ----------
   function shouldDrop(it) {
@@ -168,6 +193,11 @@
   }
 
   setInterval(function () {
+    // Bản di động: mở link Shorts thì chuyển sang trình phát thường
+    if (!isTvUi && cfg.hideShorts) {
+      var sm = location.pathname.match(/^\/shorts\/([\w-]{11})/);
+      if (sm) location.replace('/watch?v=' + sm[1]);
+    }
     var v = document.querySelector('video');
     if (!v) return;
     try { skipAdFallback(v); } catch (e) {}

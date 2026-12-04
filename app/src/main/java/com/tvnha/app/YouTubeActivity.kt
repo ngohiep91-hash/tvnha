@@ -3,12 +3,17 @@ package com.tvnha.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -16,28 +21,38 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 /**
- * Mở giao diện YouTube dành cho TV (youtube.com/tv) — điều khiển được bằng remote,
- * kèm script chặn quảng cáo / ẩn Shorts / SponsorBlock chèn trước khi trang chạy.
+ * YouTube kèm script chặn quảng cáo / ẩn Shorts / SponsorBlock chèn trước khi trang chạy.
+ * - Tivi: giao diện YouTube dành cho TV (youtube.com/tv), điều khiển bằng remote.
+ * - Điện thoại: bản di động (m.youtube.com), có nút menu nổi và xem toàn màn hình.
  */
 class YouTubeActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var blackout: View
+    private lateinit var fullscreen: FrameLayout
+    private var isTv = true
     private var script = ""
     private var docStartInjected = false
     private var backLongHandled = false
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+
+    private val homeUrl get() = if (isTv) "https://www.youtube.com/tv" else "https://m.youtube.com"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isTv = Device.isTv(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(R.layout.activity_youtube)
         web = findViewById(R.id.web)
         blackout = findViewById(R.id.blackout)
+        fullscreen = findViewById(R.id.fullscreen)
 
         web.setBackgroundColor(Color.BLACK)
         web.settings.apply {
@@ -48,25 +63,48 @@ class YouTubeActivity : Activity() {
             mediaPlaybackRequiresUserGesture = false
             useWideViewPort = true
             loadWithOverviewMode = true
-            userAgentString = Prefs.ytUserAgent
+            // Bảo mật: trang web không được đọc file / content trên máy
+            allowFileAccess = false
+            allowContentAccess = false
+            // Tivi giả làm thiết bị TV; điện thoại dùng User-Agent mặc định của WebView
+            if (isTv) userAgentString = Prefs.ytUserAgent
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
 
         script = buildScript()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(web, script, setOf("https://www.youtube.com", "https://youtube.com"))
+            WebViewCompat.addDocumentStartJavaScript(web, script,
+                setOf("https://www.youtube.com", "https://youtube.com", "https://m.youtube.com"))
             docStartInjected = true
         }
 
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                if (!docStartInjected) view.evaluateJavascript(script, null)
+                // WebView đời cũ: tự chèn script, nhưng CHỈ trên trang YouTube (không chạm trang đăng nhập Google)
+                if (!docStartInjected && isYouTube(Uri.parse(url.orEmpty()).host)) view.evaluateJavascript(script, null)
             }
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = false
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleNav(request.url)
+
+            @Deprecated("Android 5–6 vẫn gọi hàm này")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String) = handleNav(Uri.parse(url))
+
+            private fun handleNav(uri: Uri): Boolean {
+                val scheme = uri.scheme.orEmpty()
+                if (scheme != "http" && scheme != "https") return true   // chặn intent://, file://, ...
+                if (isAllowedInApp(uri.host)) return false               // YouTube + đăng nhập Google: mở trong app
+                // Link ra ngoài: mở bằng trình duyệt của máy
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(this@YouTubeActivity, "Không có trình duyệt để mở liên kết này", Toast.LENGTH_SHORT).show()
+                }
+                return true
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
-            // YouTube TV cần DRM (Widevine) để phát; WebView mặc định từ chối nên báo
+            // YouTube cần DRM (Widevine) để phát; WebView mặc định từ chối nên báo
             // "video format is not supported". Chỉ cấp cho trang youtube.com.
             override fun onPermissionRequest(request: PermissionRequest) {
                 val host = request.origin?.host.orEmpty()
@@ -77,20 +115,72 @@ class YouTubeActivity : Activity() {
                     request.deny()
                 }
             }
+
+            // Nút toàn màn hình của trình phát (bản di động)
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) { callback.onCustomViewHidden(); return }
+                customView = view
+                customCallback = callback
+                fullscreen.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                fullscreen.visibility = View.VISIBLE
+                if (!isTv) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    Device.immersive(this@YouTubeActivity, true)
+                }
+            }
+
+            override fun onHideCustomView() = exitFullscreen()
         }
+
+        val menuBtn = findViewById<View>(R.id.btn_menu)
+        if (isTv) {
+            menuBtn.visibility = View.GONE
+        } else {
+            menuBtn.visibility = View.VISIBLE
+            menuBtn.setOnClickListener { showMenu() }
+            blackout.setOnClickListener { blackout.visibility = View.GONE }
+        }
+
         web.requestFocus()
-        web.loadUrl("https://www.youtube.com/tv")
+        web.loadUrl(homeUrl)
 
         if (!Prefs.ytHintShown) {
             Prefs.ytHintShown = true
-            Toast.makeText(this, "Giữ nút Quay lại để mở menu (chỉ nghe, tải lại, thoát)", Toast.LENGTH_LONG).show()
+            val hint = if (isTv) "Giữ nút Quay lại để mở menu (chỉ nghe, tải lại, thoát)"
+            else "Bấm nút ⋮ ở góc dưới để mở menu (chỉ nghe, tải lại, thoát)"
+            Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
         }
     }
 
+    private fun hostIs(host: String?, vararg domains: String): Boolean {
+        val h = host?.lowercase() ?: return false
+        return domains.any { h == it || h.endsWith(".$it") }
+    }
+
+    private fun isYouTube(host: String?) = hostIs(host, "youtube.com")
+
+    /** Tên miền được mở bên trong app: YouTube và các trang đăng nhập / xác minh của Google. */
+    private fun isAllowedInApp(host: String?) =
+        hostIs(host, "youtube.com", "youtu.be", "google.com", "google.com.vn", "gstatic.com", "googleusercontent.com", "googlevideo.com")
+
     private fun buildScript(): String {
-        val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts},sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality}};"
+        val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts}," +
+            "sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality},tv:$isTv};"
         val body = assets.open("yt_inject.js").bufferedReader().use { it.readText() }
         return cfg + "\n" + body
+    }
+
+    private fun exitFullscreen() {
+        val v = customView ?: return
+        fullscreen.removeView(v)
+        fullscreen.visibility = View.GONE
+        customView = null
+        customCallback?.onCustomViewHidden()
+        customCallback = null
+        if (!isTv) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            Device.immersive(this, false)
+        }
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
@@ -101,6 +191,17 @@ class YouTubeActivity : Activity() {
         }
         when (e.keyCode) {
             KeyEvent.KEYCODE_BACK -> {
+                if (!isTv) {
+                    // Điện thoại: Quay lại như trình duyệt
+                    if (e.action == KeyEvent.ACTION_UP) {
+                        when {
+                            customView != null -> exitFullscreen()
+                            web.canGoBack() -> web.goBack()
+                            else -> finish()
+                        }
+                    }
+                    return true
+                }
                 if (e.action == KeyEvent.ACTION_DOWN) {
                     if (e.repeatCount == 0) backLongHandled = false
                     else if (!backLongHandled && e.eventTime - e.downTime > 600) {
@@ -134,7 +235,7 @@ class YouTubeActivity : Activity() {
                 when (which) {
                     0 -> blackout.visibility = View.VISIBLE
                     1 -> web.reload()
-                    2 -> web.loadUrl("https://www.youtube.com/tv")
+                    2 -> web.loadUrl(homeUrl)
                     3 -> finish()
                 }
             }

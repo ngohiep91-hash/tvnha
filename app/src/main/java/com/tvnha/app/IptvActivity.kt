@@ -36,6 +36,7 @@ class IptvActivity : Activity() {
     private var selected = 0
     private var loadedUrl: String? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var isTv = true
 
     private val groupAdapter = GroupAdapter()
     private val channelAdapter = ChannelAdapter()
@@ -51,9 +52,12 @@ class IptvActivity : Activity() {
         empty = findViewById(R.id.empty)
         emptyText = findViewById(R.id.empty_text)
 
-        groupsRv.layoutManager = LinearLayoutManager(this)
+        isTv = Device.isTv(this)
+        val portrait = Device.isPortrait(this)
+        // Màn dọc (điện thoại): nhóm kênh là thanh trượt ngang, kênh xếp 1 cột
+        groupsRv.layoutManager = if (portrait) LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false) else LinearLayoutManager(this)
         groupsRv.adapter = groupAdapter
-        channelsRv.layoutManager = GridLayoutManager(this, 2)
+        channelsRv.layoutManager = GridLayoutManager(this, if (portrait) 1 else 2)
         channelsRv.adapter = channelAdapter
 
         findViewById<View>(R.id.btn_reload).setOnClickListener { load(force = true) }
@@ -76,12 +80,12 @@ class IptvActivity : Activity() {
             status.text = ""
             return
         }
-        loading.visibility = View.VISIBLE
         empty.visibility = View.GONE
         status.text = "Đang tải…"
+        showSkeleton(true)
         PlaylistRepo.load(this, url, force) { r ->
             if (isFinishing) return@load
-            loading.visibility = View.GONE
+            showSkeleton(false)
             all = r.channels
             status.text = when {
                 r.error != null && r.fromCache -> "Lỗi mạng · đang dùng bản đã lưu"
@@ -95,6 +99,26 @@ class IptvActivity : Activity() {
             }
             buildGroups()
             if (force) Toast.makeText(this, "Đã làm mới", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val groupSkeleton = SkeletonAdapter(R.layout.item_skeleton_group, 9)
+    private val channelSkeleton = SkeletonAdapter(R.layout.item_skeleton_channel, 10)
+
+    /** Hiện khung chờ (skeleton) thay cho danh sách thật trong lúc tải playlist. */
+    private fun showSkeleton(on: Boolean) {
+        loading.visibility = View.GONE
+        if (on) {
+            title.text = " "
+            groupsRv.adapter = groupSkeleton
+            channelsRv.adapter = channelSkeleton
+        } else {
+            if (groupsRv.adapter !== groupAdapter) groupsRv.adapter = groupAdapter
+            if (channelsRv.adapter !== channelAdapter) {
+                channelsRv.adapter = channelAdapter
+                channelsRv.alpha = 0f
+                channelsRv.animate().alpha(1f).setDuration(220).start()
+            }
         }
     }
 
@@ -126,7 +150,7 @@ class IptvActivity : Activity() {
     }
 
     private fun showEmpty(msg: String, withSettings: Boolean) {
-        loading.visibility = View.GONE
+        showSkeleton(false)
         empty.visibility = View.VISIBLE
         emptyText.text = msg
         findViewById<View>(R.id.btn_settings).visibility = if (withSettings) View.VISIBLE else View.GONE
@@ -141,7 +165,9 @@ class IptvActivity : Activity() {
         if (!added) favs.remove(ch.url)
         Prefs.favorites = favs
         Toast.makeText(this, if (added) "Đã thêm vào Yêu thích" else "Đã bỏ khỏi Yêu thích", Toast.LENGTH_SHORT).show()
+        val scroll = channelsRv.layoutManager?.onSaveInstanceState()
         buildGroups()
+        if (!isTv) channelsRv.layoutManager?.onRestoreInstanceState(scroll)
     }
 
     private inner class GroupAdapter : RecyclerView.Adapter<GroupAdapter.VH>() {
@@ -195,7 +221,19 @@ class IptvActivity : Activity() {
         override fun onBindViewHolder(h: VH, pos: Int) {
             val ch = current()[pos]
             h.name.text = ch.name
-            h.fav.visibility = if (ch.url in Prefs.favorites) View.VISIBLE else View.GONE
+            val fav = ch.url in Prefs.favorites
+            if (isTv) {
+                h.fav.visibility = if (fav) View.VISIBLE else View.GONE
+            } else {
+                // Màn cảm ứng: luôn có nút ☆/★ để lưu Yêu thích
+                h.fav.visibility = View.VISIBLE
+                h.fav.text = if (fav) "★" else "☆"
+                h.fav.setTextColor(if (fav) 0xFFFF3B30.toInt() else 0xFF8A8A8E.toInt())
+                h.fav.textSize = 22f
+                val pad = (10 * resources.displayMetrics.density).toInt()
+                h.fav.setPadding(pad, pad, pad, pad)
+                h.fav.setOnClickListener { toggleFav(current()[h.bindingAdapterPosition]) }
+            }
             ImageLoader.load(h.logo, ch.logo)
             h.itemView.setOnClickListener {
                 PlaySession.list = current()

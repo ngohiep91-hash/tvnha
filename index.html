@@ -27,7 +27,10 @@
   .home{padding:48px}
   .home .brand{font-size:32px;font-weight:700;line-height:1.15}
   .home .greet{font-size:15px;color:var(--fg2)}
-  .home .clock{position:absolute;right:48px;top:48px;font-size:32px}
+  .home .clock{position:absolute;right:110px;top:48px;font-size:32px;line-height:44px}
+  .gear{position:absolute;right:48px;top:48px;width:44px;height:44px;border-radius:50%;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--fg)}
+  .gear svg{width:22px;height:22px}
+  .gear.focus{background:#F2F2F2;border-color:#F2F2F2;color:var(--inv);transform:scale(1.06)}
   .cards{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:center}
   .card{width:240px;height:160px;margin:0 10px;padding:22px;border-radius:18px;background:var(--surface);border:1px solid var(--line);
         display:flex;flex-direction:column;justify-content:flex-end}
@@ -61,6 +64,51 @@
   .ch .st{color:var(--accent);margin-left:8px;font-size:16px}
   .ch.focus{background:#F2F2F2;color:var(--inv);transform:scale(1.03)}
 
+  /* Skeleton (khung chờ) */
+  @keyframes skel{from{opacity:1}to{opacity:.35}}
+  .sk{animation:skel .7s ease-in-out infinite alternate}
+  .sk i{display:block;height:12px;border-radius:6px;background:#26262B}
+  .sk-grp{display:flex;justify-content:space-between;padding:15px 14px;margin-bottom:2px}
+  .sk-ch{height:76px;margin:5px;padding:12px;border-radius:12px;background:var(--surface);display:flex;align-items:center}
+  .sk-ch .lgb{width:72px;height:48px;border-radius:8px;background:#26262B;flex:none}
+  .sk-ch .tx{margin-left:14px;flex:1}
+  #grid.fadein{animation:fin .22s ease-out}
+  @keyframes fin{from{opacity:0}to{opacity:1}}
+  /* Movies */
+  .movies .bd,.mdet .bd{position:absolute;right:0;top:0;width:100%;height:300px;opacity:.6}
+  .mdet .bd{height:100%;opacity:.35}
+  .movies .fade,.mdet .fade{position:absolute;left:0;right:0;top:0;height:300px;background:linear-gradient(90deg,rgba(11,11,12,.95),rgba(11,11,12,.6) 50%,rgba(11,11,12,0)),linear-gradient(0deg,#0B0B0C,rgba(11,11,12,.4) 50%,rgba(11,11,12,0))}
+  .mdet .fade{height:100%}
+  .hero{position:absolute;left:48px;top:32px;width:560px}
+  .hero .k{font-size:14px;font-weight:700;color:var(--fg2)}
+  .hero .h{font-size:30px;font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hero .m{font-size:14px;color:var(--fg2);margin-top:4px}
+  .hero .d{font-size:14px;color:#C8C8CC;margin-top:8px;width:520px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .msearch{position:absolute;right:48px;top:32px}
+  .mrows{position:absolute;left:0;right:0;top:196px;bottom:0;overflow:hidden}
+  .mrows .in{transition:transform .2s ease}
+  .mrow{padding-bottom:8px}
+  .mrow .rt{font-size:17px;font-weight:700;margin:0 0 6px 48px}
+  .mrow .ps{display:flex;padding:6px 42px;transition:transform .2s ease}
+  .pst{width:118px;margin:0 6px;flex:none}
+  .pst .fr{width:118px;height:177px;border-radius:10px;position:relative;overflow:hidden;background:var(--surface)}
+  .pst .fr .art{position:absolute;inset:0}
+  .pst .fr .nm{position:absolute;left:10px;right:10px;bottom:10px;font-size:13px;font-weight:700;line-height:1.2;color:rgba(255,255,255,.9)}
+  .pst .bdg{position:absolute;right:6px;top:6px;background:rgba(11,11,12,.85);border-radius:5px;padding:2px 6px;font-size:10px;font-weight:700}
+  .pst .tt{font-size:13px;color:#C8C8CC;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pst.focus{transform:scale(1.08)} .pst.focus .fr{box-shadow:0 0 0 3px #F2F2F2} .pst.focus .tt{color:var(--fg)}
+  .mdet .wrap2{position:absolute;inset:0;padding:48px;display:flex}
+  .mdet .pos{width:180px;height:270px;border-radius:10px;flex:none;position:relative;overflow:hidden}
+  .mdet .info{margin-left:36px;flex:1;min-width:0}
+  .mdet .tl{font-size:30px;font-weight:700}
+  .mdet .mt{font-size:14px;color:var(--fg2);margin-top:6px}
+  .mdet .ds{font-size:14px;color:#C8C8CC;margin-top:12px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+  .play{display:inline-block;margin-top:20px;padding:12px 28px;border-radius:999px;background:rgba(242,242,242,.85);color:#0B0B0C;font-size:16px;font-weight:700}
+  .play.focus{background:#fff;transform:scale(1.06)}
+  .eplbl{font-size:13px;color:var(--fg2);margin-top:24px}
+  .eps{display:grid;grid-template-columns:repeat(5,1fr);margin-top:10px}
+  .ep{margin:4px;padding:10px 12px;border-radius:999px;background:var(--surface);text-align:center;font-size:14px}
+  .ep.focus{background:#F2F2F2;color:var(--inv)}
   /* Player */
   .player{background:#000}
   .video{position:absolute;inset:0;background:
@@ -112,6 +160,7 @@
       <div class="brand">TV Nhà</div>
       <div class="greet" id="greet">Chào buổi chiều</div>
       <div class="clock" id="clock">15:20</div>
+      <div class="gear f" data-go="settings" title="Cài đặt"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"/></svg></div>
       <div class="cards">
         <div class="card f" data-go="yt">
           <svg viewBox="0 0 24 24"><path fill="currentColor" d="M7,4.5 L19.5,12 L7,19.5 Z"/></svg>
@@ -119,11 +168,11 @@
         </div>
         <div class="card f" data-go="iptv">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3,7.5H21V19.5H3Z"/><path d="M8,3L12,7L16,3"/><path fill="currentColor" stroke="none" d="M10,11L15,13.5L10,16Z"/></svg>
-          <div class="t">Thể thao</div><div class="s">Kênh trực tiếp từ playlist</div>
+          <div class="t">IPTV</div><div class="s">Kênh trực tiếp từ playlist</div>
         </div>
-        <div class="card f" data-go="settings">
-          <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4,6H20M4,12H20M4,18H20"/><circle cx="9" cy="6" r="2.5" fill="currentColor"/><circle cx="16" cy="12" r="2.5" fill="currentColor"/><circle cx="7" cy="18" r="2.5" fill="currentColor"/></svg>
-          <div class="t">Cài đặt</div><div class="s">Tuỳ chọn YouTube</div>
+        <div class="card f" data-go="movies" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4,4H20V20H4Z"/><path d="M8,4V20M16,4V20M4,9H8M4,15H8M16,9H20M16,15H20"/></svg>
+          <div class="t">Phim</div><div class="s">Thư viện phim</div>
         </div>
       </div>
       <div class="tip">Mẹo: trong YouTube, giữ nút Quay lại để mở menu nhanh.</div>
@@ -132,7 +181,7 @@
     <!-- IPTV -->
     <section class="screen iptv" id="s-iptv">
       <div class="col-l">
-        <h2>Thể thao</h2>
+        <h2>IPTV</h2>
         <div class="status">534 kênh</div>
         <div class="groups" id="groups"></div>
         <div class="btn f" data-toast="Đã làm mới" style="margin-top:8px">Làm mới playlist</div>
@@ -141,6 +190,28 @@
         <div class="gt" id="gtitle">Tất cả</div>
         <div class="gh">OK để xem · giữ OK để thêm/bỏ Yêu thích</div>
         <div class="grid" id="grid"></div>
+      </div>
+    </section>
+
+    <!-- MOVIES -->
+    <section class="screen movies" id="s-movies">
+      <div class="bd" id="mbd"></div><div class="fade"></div>
+      <div class="hero"><div class="k">Phim</div><div class="h" id="mh"></div><div class="m" id="mm"></div><div class="d" id="md"></div></div>
+      <div class="gear f msearch" data-toast="Mở ô tìm kiếm"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z"/></svg></div>
+      <div class="mrows"><div class="in" id="mrows"></div></div>
+    </section>
+
+    <!-- MOVIE DETAIL -->
+    <section class="screen mdet" id="s-mdet">
+      <div class="bd" id="dbd"></div><div class="fade"></div>
+      <div class="wrap2">
+        <div class="pos" id="dpos"></div>
+        <div class="info">
+          <div class="tl" id="dtl"></div><div class="mt" id="dmt"></div><div class="ds" id="dds"></div>
+          <div class="play f" data-play="0">▶&nbsp; Xem ngay</div>
+          <div class="eplbl" id="deplbl">Danh sách tập</div>
+          <div class="eps" id="deps"></div>
+        </div>
       </div>
     </section>
 
@@ -183,15 +254,15 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
           <div class="field f">http://thtt.pages.dev/tttt.m3u</div>
           <div class="btn f" style="margin-left:12px" data-toast="Đã lưu playlist">Lưu</div>
         </div>
+        <div class="sec">USER-AGENT YOUTUBE (chỉ sửa khi YouTube không mở được)</div>
+        <div class="field sm f">Mozilla/5.0 (Linux armeabi-v7a; Android 9) Cobalt/22.lts.3.306369-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/13 …</div>
+        <div class="btn f" style="margin-top:8px" data-toast="Đã khôi phục User-Agent">Khôi phục mặc định</div>
         </div>
         <div class="sec">YOUTUBE</div>
         <div class="sw f on" data-sw>Chặn quảng cáo<span class="tg"></span></div>
         <div class="sw f on" data-sw>Ẩn Shorts<span class="tg"></span></div>
-        <div class="sw f on" data-sw>Tự bỏ qua đoạn tài trợ (SponsorBlock)<span class="tg"></span></div>
+        <div class="sw f" data-sw>Tự bỏ qua đoạn tài trợ (SponsorBlock) · gửi mã video tới SponsorBlock<span class="tg"></span></div>
         <div class="sw f" data-sw>Chất lượng cao (VP9) · tắt nếu video giật hoặc lỗi<span class="tg"></span></div>
-        <div class="sec">USER-AGENT YOUTUBE (chỉ sửa khi YouTube không mở được)</div>
-        <div class="field sm f">Mozilla/5.0 (Linux armeabi-v7a; Android 9) Cobalt/22.lts.3.306369-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/13 …</div>
-        <div class="btn f" style="margin-top:8px" data-toast="Đã khôi phục User-Agent">Khôi phục mặc định</div>
         <div class="sec">DỮ LIỆU</div>
         <div class="btn f" data-toast="Đã xoá dữ liệu YouTube">Đăng xuất &amp; xoá dữ liệu YouTube</div>
         <div class="btn f" data-ver style="display:table;font-size:12px;margin-top:24px;padding:6px 10px;background:transparent;color:var(--fg2)">TV Nhà 1.0 · app cá nhân</div>
@@ -231,6 +302,37 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
   }
   renderGroups(); renderGrid();
 
+  // ---- movies sample (ảnh là màu mẫu) ----
+  var H=[[18,70],[200,60],[340,55],[140,50],[30,65],[260,55],[90,45],[0,60],[220,50],[300,50],[170,45],[50,60]];
+  function mv(i,t,y,b,g,d,n){ return {i:i,t:t,y:y,b:b,g:g,d:d,n:n}; }
+  var mrows=[
+    {t:'Mới cập nhật', items:[mv(0,'Đêm Sài Gòn',2025,'HD','Hành động · Tâm lý','Một tài xế taxi đêm vô tình trở thành nhân chứng của một vụ án lớn.',1),mv(1,'Mùa Hạ Cuối',2024,'Tập 12','Tình cảm','Ba người bạn thân và mùa hè cuối cùng trước khi mỗi người một ngả.',12),mv(2,'Biển Gọi',2025,'HD','Phiêu lưu','Hành trình dọc bờ biển miền Trung của hai anh em.',1),mv(3,'Ký Ức Xanh',2023,'4K','Tài liệu','Những cánh rừng nguyên sinh cuối cùng của Tây Nguyên.',1),mv(4,'Phố Cũ',2024,'Tập 8','Gia đình','Câu chuyện ba thế hệ trong một căn nhà phố cổ Hà Nội.',8),mv(5,'Tín Hiệu',2025,'HD','Khoa học viễn tưởng','Một tín hiệu lạ từ vũ trụ thay đổi cuộc đời nhà thiên văn trẻ.',1),mv(6,'Đường Về',2022,'HD','Tâm lý','Người cha già đi tìm con trai sau hai mươi năm xa cách.',1)]},
+    {t:'Phim bộ', items:[mv(7,'Gia Tộc',2025,'Tập 24','Chính kịch','',24),mv(8,'Hẻm Nhỏ',2024,'Tập 16','Hài','',16),mv(9,'Thám Tử Đêm',2025,'Tập 10','Trinh thám','',10),mv(10,'Trạm Cuối',2023,'Tập 6','Kinh dị','',6),mv(11,'Hoa Nắng',2024,'Tập 30','Tình cảm','',30),mv(4,'Phố Cũ',2024,'Tập 8','Gia đình','',8),mv(1,'Mùa Hạ Cuối',2024,'Tập 12','Tình cảm','',12)]},
+    {t:'Hoạt hình', items:[mv(2,'Chú Rồng Nhỏ',2023,'HD','Hoạt hình','',1),mv(5,'Thỏ Và Trăng',2022,'HD','Hoạt hình','',1),mv(8,'Rừng Kỳ Diệu',2024,'HD','Hoạt hình','',1),mv(11,'Cánh Diều',2021,'HD','Hoạt hình','',1)]}
+  ];
+  function art(i){ var h=H[i%H.length]; return 'linear-gradient(160deg,hsl('+h[0]+','+h[1]+'%,42%),hsl('+((h[0]+40)%360)+','+h[1]+'%,16%))'; }
+  var mRow=0, mOff={};
+  function renderMovies(){
+    var c=document.getElementById('mrows'), h='';
+    mrows.forEach(function(r,ri){ h+='<div class="mrow"><div class="rt">'+r.t+'</div><div class="ps" data-row="'+ri+'">';
+      r.items.forEach(function(m,mi){ h+='<div class="pst f" data-r="'+ri+'" data-m="'+mi+'"><div class="fr"><div class="art" style="background:'+art(m.i)+'"></div><div class="nm">'+m.t+'</div>'+(m.b?'<span class="bdg">'+m.b+'</span>':'')+'</div><div class="tt">'+m.t+'</div></div>'; });
+      h+='</div></div>'; });
+    c.innerHTML=h; c.style.transform='translateY(0)';
+  }
+  function heroFor(m){ document.getElementById('mh').textContent=m.t; document.getElementById('mm').textContent=m.y+'  ·  '+m.b;
+    document.getElementById('md').textContent=m.d||('Phim '+m.g.toLowerCase()+' — mô tả ngắn hiện ở đây.'); document.getElementById('mbd').style.background=art(m.i); }
+  function scrollMovies(el){ var ri=+el.dataset.r, mi=+el.dataset.m, rowEl=el.parentNode;
+    var off=Math.max(0,mi-5)*130; rowEl.style.transform='translateX('+(-off)+'px)';
+    var rowsIn=document.getElementById('mrows'); rowsIn.style.transform='translateY('+(-Math.max(0,ri-0)*231)+'px)'; }
+  var curMovie=null;
+  function openDetail(m){ curMovie=m; go('mdet');
+    document.getElementById('dtl').textContent=m.t; document.getElementById('dmt').textContent=m.y+'  ·  '+m.b+'  ·  '+m.g;
+    document.getElementById('dds').textContent=m.d||('Phim '+m.g.toLowerCase()+'. Đây là đoạn mô tả nội dung phim lấy từ nguồn dữ liệu, hiển thị tối đa bốn dòng trên trang chi tiết.');
+    document.getElementById('dbd').style.background=art(m.i); document.getElementById('dpos').style.background=art(m.i);
+    var e=document.getElementById('deps'), h=''; for(var k=1;k<=m.n;k++) h+='<div class="ep f" data-play="'+(k-1)+'">Tập '+k+'</div>';
+    e.innerHTML=m.n>1?h:''; document.getElementById('deplbl').style.display=m.n>1?'block':'none';
+    setFocus(document.querySelector('#s-mdet .play')); }
+
   // ---- navigation ----
   var cur='home', focusEl=null, history=[];
   function screenEl(){ return document.getElementById('s-'+cur); }
@@ -247,6 +349,7 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
       if(top-off>420) off=top-420; if(top-off<60) off=Math.max(0,top-60);
       sc.style.transform='translateY('+(-off)+'px)';
     }
+    if(el.classList.contains('pst')){ var m=mrows[+el.dataset.r].items[+el.dataset.m]; heroFor(m); scrollMovies(el); }
     if(el.classList.contains('grp')){ clearTimeout(window.__gt); window.__gt=setTimeout(function(){ var i=+el.dataset.g; if(i!==sel){ sel=i; renderGroups(); renderGrid(); setFocus(document.querySelector('.grp[data-g="'+i+'"]')); } },180); }
   }
   function go(name,push){
@@ -258,8 +361,26 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
     if(name==='player'){ showOsd(); document.getElementById('ctrl').classList.remove('on'); document.getElementById('err').classList.remove('on'); }
     if(name==='yt'){ document.getElementById('dlg').classList.remove('on'); document.getElementById('blk').classList.remove('on'); }
     var f=focusables();
-    if(name==='iptv') f=[document.querySelector('.grp[data-g="'+sel+'"]')];
+    if(name==='iptv'){ showSkeleton(); return; }
+    if(name==='home'){ setFocus(document.querySelector('#s-home .card')); return; }
+    if(name==='movies'){ renderMovies(); var p0=document.querySelector('#s-movies .pst'); heroFor(mrows[0].items[0]); setFocus(p0); return; }
+    if(name==='mdet'){ return; }
     setFocus(f[0]||null);
+  }
+  function showSkeleton(){
+    var W=[140,110,160,96,128,150,104,136], g=document.getElementById('groups'), c=document.getElementById('grid'), h='';
+    for(var i=0;i<9;i++) h+='<div class="sk sk-grp" style="animation-delay:'+(i%8)*90+'ms"><i style="width:'+W[i%8]+'px"></i><i style="width:22px"></i></div>';
+    g.innerHTML=h; h='';
+    for(i=0;i<10;i++) h+='<div class="sk sk-ch" style="animation-delay:'+(i%8)*90+'ms"><div class="lgb"></div><div class="tx"><i style="margin-right:24px"></i><i style="width:'+(W[(i+3)%8]-30)+'px;margin-top:10px"></i></div></div>';
+    c.innerHTML=h;
+    document.getElementById('gtitle').textContent='\u00a0'; document.querySelector('#s-iptv .status').textContent='Đang tải…';
+    setTimeout(function(){
+      if(cur!=='iptv') return;
+      document.querySelector('#s-iptv .status').textContent='534 kênh';
+      renderGroups(); renderGrid();
+      var gr=document.getElementById('grid'); gr.classList.remove('fadein'); void gr.offsetWidth; gr.classList.add('fadein');
+      setFocus(document.querySelector('.grp[data-g="'+sel+'"]'));
+    },1400);
   }
   function rect(el){ var r=el.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,l:r.left,r:r.right,t:r.top,b:r.bottom}; }
   function move(dir){
@@ -281,6 +402,8 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
     if(!focusEl) return;
     var d=focusEl.dataset;
     if(d.go) return go(d.go);
+    if(d.r!==undefined && d.m!==undefined) return openDetail(mrows[+d.r].items[+d.m]);
+    if(d.play!==undefined && curMovie){ var k=+d.play; document.getElementById('osd').innerHTML=curMovie.t+(curMovie.n>1?' · Tập '+(k+1):''); return go('player'); }
     if(d.toast) return toast(d.toast);
     if(focusEl.hasAttribute('data-ver')){ window.__taps=(window.__taps||0)+1; if(window.__taps>=5){ window.__taps=0; document.getElementById('iptvsec').style.display='block'; setFocus(document.querySelector('#iptvsec .field')); } return; }
     if(focusEl.hasAttribute('data-sw')) return focusEl.classList.toggle('on');
@@ -324,125 +447,6 @@ ERROR_CODE_IO_BAD_HTTP_STATUS
   });
   tv.addEventListener('click',function(e){ var el=e.target.closest('.f'); if(el && focusables().indexOf(el)>=0){ setFocus(el); ok(); } });
 
-  // clock + greeting
-  function tick(){ var d=new Date(),h=d.getHours();
-    document.getElementById('clock').textContent=('0'+h).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    document.getElementById('greet').textContent=h>=5&&h<=10?'Chào buổi sáng':h<=13&&h>=11?'Chào buổi trưa':h>=14&&h<=17?'Chào buổi chiều':'Chào buổi tối'; }
-  tick(); setInterval(tick,10000);
-
-  // ---- sample data ----
-  var groups=[["★ Yêu thích",3],["Tất cả",534],["Nhóm kênh A",132],["Nhóm kênh B",131],["Nhóm kênh C",58],["Nhóm kênh D",50],["Nhóm kênh E",36],["Nhóm kênh F",26],["Nhóm kênh G",20],["Nhóm kênh H",19]];
-  var matches=["19:00 ⚽ Đội A vs Đội B [FHD]","19:15 ⚽ Đội C vs Đội D [FHD]","20:00 ⚽ U17 Đội E vs U17 Đội F [HD]","21:00 🏐 Đội G vs Đội H [FHD]","21:30 ⚽ Đội I vs Đội J — lượt về [FHD]","22:00 ⚽ Đội K vs Đội L [FHD]","22:25 ⚽ Đội M vs Đội N [HD]","23:00 🏀 Đội O vs Đội P [FHD]","23:30 ⚽ Đội Q vs Đội R [FHD]","00:00 ⚽ Đội S vs Đội T [FHD]","01:30 ⚽ Đội U vs Đội V [HD]","02:45 ⚽ Đội W vs Đội X [FHD]"];
-  var favs={0:1,4:1};
-  var sel=1;
-  function renderGroups(){
-    var g=document.getElementById('groups'); g.innerHTML='';
-    groups.forEach(function(x,i){ var d=document.createElement('div'); d.className='grp f'+(i===sel?' sel':''); d.dataset.g=i;
-      d.innerHTML='<span class="n">'+x[0]+'</span><span class="c">'+x[1]+'</span>'; g.appendChild(d); });
-  }
-  function renderGrid(){
-    var g=document.getElementById('grid'); g.innerHTML='';
-    document.getElementById('gtitle').textContent=groups[sel][0];
-    var list = sel===0 ? matches.filter(function(_,i){return favs[i]}) : matches;
-    list.forEach(function(m){ var i=matches.indexOf(m); var d=document.createElement('div'); d.className='ch f'; d.dataset.ch=i;
-      d.innerHTML='<div class="lg">LOGO</div><div class="nm">'+m+'</div>'+(favs[i]?'<span class="st">★</span>':''); g.appendChild(d); });
-  }
-  renderGroups(); renderGrid();
-
-  // ---- navigation ----
-  var cur='home', focusEl=null, history=[];
-  var tabBtns=[].slice.call(document.querySelectorAll('#tabs button'));
-  function screenEl(){ return document.getElementById('s-'+cur); }
-  function focusables(){
-    var s=screenEl();
-    if(cur==='yt'){ var dl=document.getElementById('dlg'); return dl.classList.contains('on')?[].slice.call(dl.querySelectorAll('.f')):[]; }
-    return [].slice.call(s.querySelectorAll('.f'));
-  }
-  function setFocus(el){
-    if(focusEl) focusEl.classList.remove('focus');
-    focusEl=el; if(!el) return; el.classList.add('focus');
-    if(cur==='settings'){ // scroll like ScrollView
-      var sc=document.getElementById('sscroll'), top=el.offsetTop, cur0=-(parseFloat((sc.style.transform||'').replace(/[^\d.-]/g,''))||0);
-      var off=cur0; if(top-off>420) off=top-420; if(top-off<60) off=Math.max(0,top-60);
-      sc.style.transform='translateY('+(-off)+'px)';
-    }
-    if(el.classList.contains('grp')){ clearTimeout(window.__gt); window.__gt=setTimeout(function(){ var i=+el.dataset.g; if(i!==sel){ sel=i; renderGroups(); renderGrid(); setFocus(document.querySelector('.grp[data-g="'+i+'"]')); } },180); }
-  }
-  function go(name,push){
-    if(push!==false && cur!==name) history.push(cur);
-    cur=name;
-    document.querySelectorAll('.screen').forEach(function(s){ s.classList.toggle('on', s.id==='s-'+name); });
-    tabBtns.forEach(function(b){ b.classList.toggle('on', b.dataset.s===name); });
-    focusEl=null;
-    if(name==='settings') document.getElementById('sscroll').style.transform='translateY(0)';
-    if(name==='player'){ showOsd(); document.getElementById('ctrl').classList.remove('on'); document.getElementById('err').classList.remove('on'); }
-    if(name==='yt'){ document.getElementById('dlg').classList.remove('on'); document.getElementById('blk').classList.remove('on'); }
-    var f=focusables();
-    if(name==='iptv') f=[document.querySelector('.grp[data-g="'+sel+'"]')];
-    setFocus(f[0]||null);
-  }
-  function rect(el){ var r=el.getBoundingClientRect(); return {x:r.left+r.width/2,y:r.top+r.height/2,l:r.left,r:r.right,t:r.top,b:r.bottom}; }
-  function move(dir){
-    var list=focusables(); if(!list.length) return; if(!focusEl){ setFocus(list[0]); return; }
-    var a=rect(focusEl), best=null, bd=1e9;
-    list.forEach(function(el){ if(el===focusEl) return; var b=rect(el), dx=b.x-a.x, dy=b.y-a.y, ok, d;
-      if(dir==='L') ok=b.r<=a.l+4; if(dir==='R') ok=b.l>=a.r-4; if(dir==='U') ok=b.b<=a.t+4; if(dir==='D') ok=b.t>=a.b-4;
-      if(!ok) return; d=(dir==='L'||dir==='R')? Math.abs(dx)+Math.abs(dy)*3 : Math.abs(dy)+Math.abs(dx)*3;
-      if(d<bd){bd=d;best=el;} });
-    if(best) setFocus(best);
-  }
-  var toastT;
-  function toast(m){ var t=document.getElementById('toast'); t.textContent=m; t.style.opacity='1'; clearTimeout(toastT); toastT=setTimeout(function(){t.style.opacity='0'},1600); }
-  var osdT;
-  function showOsd(){ var o=document.getElementById('osd'); o.style.display='block'; clearTimeout(osdT); osdT=setTimeout(function(){o.style.display='none'},4000); }
-  var chIdx=2, ctrlT;
-  function ok(){
-    if(cur==='player'){ var c=document.getElementById('ctrl'); c.classList.add('on'); showOsd(); clearTimeout(ctrlT); ctrlT=setTimeout(function(){c.classList.remove('on')},3000); return; }
-    if(!focusEl) return;
-    var d=focusEl.dataset;
-    if(d.go) return go(d.go);
-    if(d.toast) return toast(d.toast);
-    if(focusEl.hasAttribute('data-sw')) return focusEl.classList.toggle('on');
-    if(d.g!==undefined){ var g=document.querySelector('#grid .ch'); if(g) setFocus(g); return; }
-    if(d.ch!==undefined){ chIdx=+d.ch; document.getElementById('osd').innerHTML=(chIdx+1)+'/'+matches.length+'&nbsp;&nbsp;&nbsp;'+matches[chIdx]; return go('player'); }
-    if(d.yt){ document.getElementById('dlg').classList.remove('on'); focusEl=null;
-      if(d.yt==='black') document.getElementById('blk').classList.add('on');
-      if(d.yt==='reload') toast('Đang tải lại…');
-      if(d.yt==='home') toast('Về trang chủ YouTube');
-      if(d.yt==='exit') back(true); }
-  }
-  function back(force){
-    if(cur==='yt' && !force){ var dl=document.getElementById('dlg'); if(dl.classList.contains('on')){ dl.classList.remove('on'); focusEl=null; return; } toast('Esc → YouTube tự quay lại'); return; }
-    if(cur==='player' && document.getElementById('ctrl').classList.contains('on')){ document.getElementById('ctrl').classList.remove('on'); return; }
-    var p=history.pop(); if(p) go(p,false);
-  }
-  function openYtMenu(){ var dl=document.getElementById('dlg'); dl.classList.add('on'); setFocus(dl.querySelector('.f')); }
-  function switchCh(d){ chIdx=(chIdx+d+matches.length)%matches.length; document.getElementById('err').classList.remove('on');
-    document.getElementById('osd').innerHTML=(chIdx+1)+'/'+matches.length+'&nbsp;&nbsp;&nbsp;'+matches[chIdx]; showOsd(); }
-
-  var escDown=0, escLong=false;
-  document.addEventListener('keydown',function(e){
-    var k=e.key;
-    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Escape',' '].indexOf(k)<0 && !/^[lLeEmM]$/.test(k)) return;
-    e.preventDefault();
-    if(cur==='yt' && document.getElementById('blk').classList.contains('on')) return;
-    if(k==='Escape'){ if(!escDown){ escDown=Date.now(); escLong=false; } else if(cur==='yt' && !escLong && Date.now()-escDown>600){ escLong=true; openYtMenu(); } return; }
-    if(cur==='player' && !document.getElementById('ctrl').classList.contains('on')){
-      if(k==='ArrowUp') return switchCh(-1); if(k==='ArrowDown') return switchCh(1);
-      if(k==='e'||k==='E') return document.getElementById('err').classList.toggle('on');
-    }
-    if((k==='m'||k==='M') && cur==='yt') return openYtMenu();
-    if((k==='l'||k==='L') && focusEl && focusEl.dataset.ch!==undefined){ var i=+focusEl.dataset.ch; if(favs[i]) delete favs[i]; else favs[i]=1;
-      toast(favs[i]?'Đã thêm vào Yêu thích':'Đã bỏ khỏi Yêu thích'); groups[0][1]=Object.keys(favs).length; renderGroups(); renderGrid(); setFocus(document.querySelector('.ch[data-ch="'+i+'"]')||document.querySelector('.grp[data-g="'+sel+'"]')); return; }
-    if(k==='ArrowLeft') move('L'); else if(k==='ArrowRight') move('R'); else if(k==='ArrowUp') move('U'); else if(k==='ArrowDown') move('D');
-    else if(k==='Enter'||k===' ') ok();
-  });
-  document.addEventListener('keyup',function(e){
-    if(cur==='yt' && document.getElementById('blk').classList.contains('on')){ document.getElementById('blk').classList.remove('on'); escDown=0; return; }
-    if(e.key==='Escape'){ var wasLong=escLong; escDown=0; escLong=false; if(!wasLong) back(); }
-  });
-  tv.addEventListener('click',function(e){ var el=e.target.closest('.f'); if(el && focusables().indexOf(el)>=0){ setFocus(el); ok(); } });
-  tabBtns.forEach(function(b){ b.addEventListener('click',function(){ history=[]; go(b.dataset.s,false); }); });
   go('home',false);
 })();
 </script>

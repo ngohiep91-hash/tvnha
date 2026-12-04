@@ -2,11 +2,20 @@
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
     <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent"
         android:focusable="true" android:focusableInTouchMode="true" />
+    <FrameLayout android:id="@+id/btn_menu" android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_gravity="bottom|end" android:layout_marginEnd="16dp" android:layout_marginBottom="76dp"
+        android:alpha="0.85" android:background="@drawable/round_btn_bg" android:clickable="true" android:focusable="false"
+        android:contentDescription="Menu" android:elevation="6dp" android:visibility="gone">
+        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center"
+            android:src="@drawable/ic_more" android:tint="@color/fg" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/fullscreen" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#000000" android:visibility="gone" />
     <LinearLayout android:id="@+id/blackout" android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="#000000" android:gravity="center" android:orientation="vertical" android:visibility="gone">
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="Đang phát · chế độ chỉ nghe" android:textColor="#33FFFFFF" android:textSize="16sp" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:text="Bấm nút bất kỳ để bật lại hình" android:textColor="#22FFFFFF" android:textSize="13sp" />
+            android:text="Bấm nút bất kỳ (hoặc chạm) để bật lại hình" android:textColor="#22FFFFFF" android:textSize="13sp" />
     </LinearLayout>
 </FrameLayout>

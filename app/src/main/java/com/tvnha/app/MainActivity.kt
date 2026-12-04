@@ -13,7 +13,11 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         bind(R.id.card_youtube, YouTubeActivity::class.java)
         bind(R.id.card_iptv, IptvActivity::class.java)
-        bind(R.id.card_settings, SettingsActivity::class.java)
+        bind(R.id.btn_settings, SettingsActivity::class.java)
+        bind(R.id.card_movies, MoviesActivity::class.java)
+        if (!Features.MOVIES) findViewById<View>(R.id.card_movies).visibility = View.GONE
+        // Mẹo về remote chỉ hiện trên tivi
+        if (!Device.isTv(this)) findViewById<View>(R.id.tip).visibility = View.GONE
         findViewById<View>(R.id.card_youtube).requestFocus()
     }
 

@@ -1,6 +1,9 @@
 package com.tvnha.app
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -29,11 +32,27 @@ class PlayerActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val hideOsd = Runnable { osd.visibility = View.GONE }
     private var retried = false
+    private var isTv = true
+    private lateinit var gestures: GestureDetector
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        isTv = Device.isTv(this)
+        if (!isTv) {
+            // Điện thoại: xem ngang, toàn màn hình
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            Device.immersive(this, true)
+        }
         setContentView(R.layout.activity_player)
+        // Vuốt lên / xuống để đổi kênh (màn cảm ứng)
+        gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (PlaySession.list.size < 2 || Math.abs(vy) < 900 || Math.abs(vy) < Math.abs(vx) * 1.5f) return false
+                switchChannel(if (vy < 0) 1 else -1)
+                return true
+            }
+        })
         view = findViewById(R.id.player)
         osd = findViewById(R.id.osd)
         error = findViewById(R.id.error)
@@ -56,6 +75,17 @@ class PlayerActivity : Activity() {
             }
         })
         play(PlaySession.index)
+        if (!isTv && PlaySession.list.size > 1) showOsd(osd.text.toString() + "\nVuốt lên / xuống để đổi kênh")
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::gestures.isInitialized && gestures.onTouchEvent(ev)) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !isTv) Device.immersive(this, true)
     }
 
     private fun play(i: Int) {
