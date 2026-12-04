@@ -119,6 +119,7 @@
   .pst .tt{font-size:13px;color:#C8C8CC;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pst.focus{transform:scale(1.08)} .pst.focus .fr{box-shadow:0 0 0 3px #F2F2F2} .pst.focus .tt{color:var(--fg)}
   .pst.sk .fr{background:#26262B} .pst.sk .tt i{display:block;height:10px;width:80px;border-radius:5px;background:#26262B;margin-top:10px}
+  .mnet{position:absolute;left:48px;right:48px;bottom:24px;background:rgba(40,20,20,.92);border:1px solid #5a2a2a;border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.5;display:none}
   .mempty{position:absolute;left:0;right:0;top:120px;text-align:center;color:var(--fg2);font-size:15px;white-space:pre-line;display:none}
   .mdet .wrap2{position:absolute;inset:0;padding:48px;display:flex}
   .mdet .pos{width:180px;height:270px;border-radius:10px;flex:none;position:relative;overflow:hidden;background:var(--surface)}
@@ -260,6 +261,7 @@
       <div class="gear f msrc mbrowse" data-mbrowse title="Thể loại / Quốc gia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4,6H14M18,6H20M4,12H8M12,12H20M4,18H16M20,18H20"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></div>
       <div class="gear f msearch" data-msearch title="Tìm kiếm"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z"/></svg></div>
       <div class="mrows"><div class="in" id="mrows"></div><div class="mempty" id="mempty"></div></div>
+      <div class="mnet" id="mnet"></div>
       <div class="dlg" id="mdlg"></div>
     </section>
 
@@ -323,11 +325,13 @@ Bấm ▲ ▼ để chuyển kênh khác
     <section class="screen settings" id="s-settings">
       <div class="scroll" id="sscroll">
         <h2>Cài đặt</h2>
-        <div id="iptvsec" style="display:none">
+        <div id="iptvsec">
         <div class="sec">DANH SÁCH KÊNH IPTV</div>
         <div class="sw f" data-toast="Sửa tên / đường link · Xoá">✓&nbsp;&nbsp; Bóng đá</div>
         <div class="sw f" data-toast="Dùng danh sách này · Sửa · Xoá">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Truyền hình</div>
         <div class="btn f" data-toast="Mở hộp thêm: Tên + Đường link M3U" style="margin-top:2px">+ Thêm danh sách kênh</div>
+        </div>
+        <div id="advsec" style="display:none">
         <div class="sec">NÂNG CAO · USER-AGENT CHO YOUTUBE (chỉ đổi khi YouTube không mở được)</div>
         <div class="field sm f">Mozilla/5.0 (Linux armeabi-v7a; Android 9) Cobalt/22.lts.3.306369-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/13 …</div>
         <div class="btn f" style="margin-top:8px" data-toast="Đã khôi phục mặc định">Khôi phục mặc định</div>
@@ -507,7 +511,14 @@ Bấm ▲ ▼ để chuyển kênh khác
       var tp=((d.params||{}).pagination||{}).totalPages||1; return p<tp&&p<10? pg(p+1) : null; }); }
     return pg(1).then(function(){ try{ localStorage.setItem('tvnha.adultIds',JSON.stringify(adultIds)); }catch(e){} }).catch(function(){}); }
 
-  function getJ(u){ return fetch(u).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }); }
+  // Gọi API có giới hạn 12 giây (bị chặn / treo thì báo lỗi thay vì "Đang tải…" mãi); ghi lại lỗi theo tên miền
+  var netErr={};
+  function getJ(u){
+    var host=u.split('/')[2], ctl=window.AbortController? new AbortController() : null, t=setTimeout(function(){ if(ctl) ctl.abort(); },12000);
+    return fetch(u, ctl? {signal:ctl.signal} : undefined).then(function(r){ clearTimeout(t); if(!r.ok) throw new Error('HTTP '+r.status); delete netErr[host]; return r.json(); },
+      function(e){ clearTimeout(t); netErr[host]=(e&&e.name==='AbortError')? 'quá 12 giây không phản hồi' : 'bị chặn hoặc mất mạng'; throw e; });
+  }
+  function netReport(){ var k=Object.keys(netErr); return k.length? k.map(function(h){ return h+': '+netErr[h]; }).join('\n') : ''; }
   // Khoá lọc trùng: phim lẻ "m:id"; phim bộ "tv:id:năm" (VSMOV thường không ghi mùa)
   function tmdbKey(m){ var t=tmdbOf(m); if(!t) return null; if(m.tmdb.type==='movie') return 'm:'+t; if(m.tmdb.type==='tv'&&m.year) return 'tv:'+t+':'+m.year; return null; }
   function sh(S,u,p){ return S.shrink? S.shrink(u,p) : u; }
@@ -574,10 +585,20 @@ Bấm ▲ ▼ để chuyển kênh khác
       .then(function(rs){
         if(gen!==mGen) return;
         rs=rs.filter(function(r){ return r&&r.items.length; });
-        if(!rs.length){ rs=sampleRows(); mSample=true; toast('Không kết nối được nguồn phim · đang hiện dữ liệu mẫu'); }
+        if(!rs.length){ rs=sampleRows(); mSample=true;
+          var why=netReport(); toast('Không tải được phim'+(why?' — '+why.split('\n')[0]:'')+' · đang hiện dữ liệu mẫu');
+          showMRows(rs,false); showNetBanner(why); return; }
+        hideNetBanner();
         showMRows(rs,false);
       });
   }
+  // Dải báo lỗi mạng ở trang Phim (dữ liệu mẫu) + nút Thử lại
+  function showNetBanner(why){ var b=document.getElementById('mnet');
+    b.innerHTML='<b>Không tải được danh sách phim</b> — đang hiện dữ liệu mẫu.<br><span class="muted">'+esc(why||'Không rõ lý do (mất mạng?)').replace(/\n/g,'<br>')+
+      '<br>Nếu đang xem trong khung xem trước của VS Code hoặc có tiện ích chặn quảng cáo, hãy mở file bằng Chrome / Safari.</span>'+
+      '<div class="btn f" data-mretry style="margin-top:10px">Thử lại</div>';
+    b.style.display='block'; }
+  function hideNetBanner(){ document.getElementById('mnet').style.display='none'; }
   function loadMore(ri){
     var r=mrows[ri]; if(!r||!r.key||r.loading||r.done||mSample) return;
     r.loading=true; var gen=mGen;
@@ -918,6 +939,7 @@ Bấm ▲ ▼ để chuyển kênh khác
     if(focusEl.hasAttribute('data-adult')) return adultToggle(focusEl);
     if(focusEl.hasAttribute('data-weather')){ focusEl.classList.toggle('on'); wxOn=focusEl.classList.contains('on'); tick(); return; }
     if(focusEl.hasAttribute('data-mbrowse')) return openBrowseDlg();
+    if(focusEl.hasAttribute('data-mretry')){ adultIdsLoaded=false; return loadMovies(); }
     if(d.bk!==undefined) return pickBrowse(+d.bk);
     if(d.bi!==undefined) return openBrowse(+d.bi);
     if(focusEl.hasAttribute('data-resume')&&curDet) return playEpisode(resumeSrv,resumeIdx);
@@ -931,7 +953,7 @@ Bấm ▲ ▼ để chuyển kênh khác
     if(d.play!==undefined && curDet){ return playEpisode(curSrv,+d.play); }
     if(d.go) return go(d.go);
     if(d.toast) return toast(d.toast);
-    if(focusEl.hasAttribute('data-ver')){ window.__taps=(window.__taps||0)+1; if(window.__taps>=5){ window.__taps=0; document.getElementById('iptvsec').style.display='block'; setFocus(document.querySelector('#iptvsec .field')); } return; }
+    if(focusEl.hasAttribute('data-ver')){ window.__taps=(window.__taps||0)+1; if(window.__taps>=5){ window.__taps=0; document.getElementById('advsec').style.display='block'; setFocus(document.querySelector('#advsec .field')); } return; }
     if(focusEl.hasAttribute('data-sw')) return focusEl.classList.toggle('on');
     if(d.g!==undefined){ var g=document.querySelector('#grid .ch'); if(g) setFocus(g); return; }
     if(d.ch!==undefined){ playKind='tv'; chIdx=+d.ch; document.getElementById('osd').innerHTML=(chIdx+1)+'/'+matches.length+'&nbsp;&nbsp;&nbsp;'+matches[chIdx]; return go('player'); }

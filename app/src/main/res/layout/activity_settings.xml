@@ -7,12 +7,18 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="Cài đặt" android:textColor="@color/fg" android:textSize="28sp" android:textStyle="bold" />
 
+        <!-- Danh sách kênh IPTV: luôn hiện -->
         <LinearLayout android:id="@+id/iptv_section" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="vertical" android:visibility="gone">
+            android:orientation="vertical">
         <TextView style="@style/Section" android:text="DANH SÁCH KÊNH IPTV" />
         <LinearLayout android:id="@+id/playlist_list" android:layout_width="560dp" android:layout_height="wrap_content"
             android:orientation="vertical" />
         <TextView android:id="@+id/playlist_add" style="@style/RowButton" android:layout_marginTop="2dp" android:text="+ Thêm danh sách kênh" />
+        </LinearLayout>
+
+        <!-- Nâng cao (User-Agent YouTube): ẩn, bấm OK 5 lần vào dòng phiên bản để hiện -->
+        <LinearLayout android:id="@+id/advanced_section" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
         <TextView style="@style/Section" android:text="NÂNG CAO · USER-AGENT CHO YOUTUBE (chỉ đổi khi YouTube không mở được)" />
         <EditText android:id="@+id/ua" android:layout_width="560dp" android:layout_height="wrap_content"
             android:background="@drawable/field_bg" android:importantForAutofill="no" android:inputType="text"

@@ -14,9 +14,8 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
-        // Phần danh sách kênh ẩn khi đã có danh sách; bấm OK 5 lần vào dòng phiên bản để hiện lại
-        val iptvSection = findViewById<android.view.View>(R.id.iptv_section)
-        if (Prefs.playlists.isEmpty()) iptvSection.visibility = android.view.View.VISIBLE
+        // Danh sách kênh IPTV luôn hiện; phần Nâng cao (User-Agent YouTube) ẩn, bấm OK 5 lần vào dòng phiên bản để hiện
+        val advanced = findViewById<android.view.View>(R.id.advanced_section)
         val addBtn = findViewById<TextView>(R.id.playlist_add)
         addBtn.setOnClickListener { editPlaylist(-1) }
         renderPlaylists()
@@ -72,16 +71,18 @@ class SettingsActivity : Activity() {
         version.text = "TV Nhà · phiên bản $ver"
         var taps = 0
         version.setOnClickListener {
-            if (iptvSection.visibility == android.view.View.VISIBLE) return@setOnClickListener
+            if (advanced.visibility == android.view.View.VISIBLE) return@setOnClickListener
             if (++taps >= 5) {
                 taps = 0
-                iptvSection.visibility = android.view.View.VISIBLE
-                addBtn.requestFocus()
-                findViewById<android.widget.ScrollView>(R.id.root).smoothScrollTo(0, 0)
+                advanced.visibility = android.view.View.VISIBLE
+                val ua = findViewById<EditText>(R.id.ua)
+                ua.requestFocus()
+                ua.post { findViewById<android.widget.ScrollView>(R.id.root).smoothScrollTo(0, advanced.top) }
             }
         }
-        if (iptvSection.visibility == android.view.View.VISIBLE) addBtn.requestFocus()
-        else findViewById<Switch>(R.id.sw_ads).requestFocus()
+        // Mở Cài đặt: focus vào danh sách kênh đầu tiên (chưa có thì nút Thêm)
+        val firstRow = findViewById<android.widget.LinearLayout>(R.id.playlist_list).getChildAt(0)
+        if (firstRow != null && firstRow.isFocusable) firstRow.requestFocus() else addBtn.requestFocus()
     }
 
     /** Màn dọc (điện thoại): lề hẹp lại, ô nhập giãn hết chiều ngang. */
@@ -90,7 +91,7 @@ class SettingsActivity : Activity() {
         val d = resources.displayMetrics.density
         val pad = (20 * d).toInt()
         findViewById<android.view.View>(R.id.content).setPadding(pad, (28 * d).toInt(), pad, (32 * d).toInt())
-        for (id in intArrayOf(R.id.ua, R.id.iptv_section, R.id.playlist_list)) {
+        for (id in intArrayOf(R.id.ua, R.id.iptv_section, R.id.advanced_section, R.id.playlist_list)) {
             val v = findViewById<android.view.View>(id)
             v.layoutParams = v.layoutParams.apply { width = android.view.ViewGroup.LayoutParams.MATCH_PARENT }
         }

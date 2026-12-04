@@ -214,27 +214,28 @@ class PlayerActivity : Activity() {
 
     /** Cho thanh điều khiển hiện nút ⏮ ⏭ và bấm vào thì đổi tập. */
     private inner class EpisodePlayer(p: Player) : androidx.media3.common.ForwardingPlayer(p) {
-        private fun hasNext() = PlaySession.index < PlaySession.list.size - 1
-        private fun hasPrev() = PlaySession.index > 0
+        // Không đặt tên hasNext()/hasPrevious(): trùng hàm có sẵn của ForwardingPlayer
+        private fun canGoNext() = PlaySession.index < PlaySession.list.size - 1
+        private fun canGoPrev() = PlaySession.index > 0
 
         override fun isCommandAvailable(command: Int): Boolean = when (command) {
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> hasNext()
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> hasPrev()
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> canGoNext()
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> canGoPrev()
             else -> super.isCommandAvailable(command)
         }
 
         override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
-            .addIf(Player.COMMAND_SEEK_TO_NEXT, hasNext()).addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, hasNext())
-            .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, hasPrev()).build()
+            .addIf(Player.COMMAND_SEEK_TO_NEXT, canGoNext()).addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, canGoNext())
+            .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, canGoPrev()).build()
 
-        override fun hasNextMediaItem() = hasNext()
-        override fun hasPreviousMediaItem() = hasPrev()
-        override fun seekToNext() { if (hasNext()) switchChannel(1) }
-        override fun seekToNextMediaItem() { if (hasNext()) switchChannel(1) }
-        override fun seekToPreviousMediaItem() { if (hasPrev()) switchChannel(-1) }
+        override fun hasNextMediaItem() = canGoNext()
+        override fun hasPreviousMediaItem() = canGoPrev()
+        override fun seekToNext() { if (canGoNext()) switchChannel(1) }
+        override fun seekToNextMediaItem() { if (canGoNext()) switchChannel(1) }
+        override fun seekToPreviousMediaItem() { if (canGoPrev()) switchChannel(-1) }
         /** ⏮: đang xem quá 5 giây thì về đầu tập, còn không thì về tập trước. */
         override fun seekToPrevious() {
-            if (currentPosition > 5_000 || !hasPrev()) seekTo(0) else switchChannel(-1)
+            if (currentPosition > 5_000 || !canGoPrev()) seekTo(0) else switchChannel(-1)
         }
     }
 
