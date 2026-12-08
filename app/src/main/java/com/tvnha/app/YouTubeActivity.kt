@@ -16,13 +16,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -41,6 +41,7 @@ class YouTubeActivity : Activity() {
     private var backLongHandled = false
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
+    private lateinit var loader: Loader
 
     private val homeUrl get() = if (isTv) "https://www.youtube.com/tv" else "https://m.youtube.com"
 
@@ -53,6 +54,7 @@ class YouTubeActivity : Activity() {
         web = findViewById(R.id.web)
         blackout = findViewById(R.id.blackout)
         fullscreen = findViewById(R.id.fullscreen)
+        loader = Loader(findViewById(R.id.loading), timeoutMs = 20_000)
 
         web.setBackgroundColor(Color.BLACK)
         web.settings.apply {
@@ -72,6 +74,9 @@ class YouTubeActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
 
+        // Chỉ cho trang báo "đang tải / đã phát" để bật tắt vòng xoay — không lộ gì khác
+        web.addJavascriptInterface(LoadBridge(), "TVNhaLoad")
+
         script = buildScript()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, script,
@@ -81,9 +86,12 @@ class YouTubeActivity : Activity() {
 
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                loader.set(true)
                 // WebView đời cũ: tự chèn script, nhưng CHỈ trên trang YouTube (không chạm trang đăng nhập Google)
                 if (!docStartInjected && isYouTube(Uri.parse(url.orEmpty()).host)) view.evaluateJavascript(script, null)
             }
+
+            override fun onPageFinished(view: WebView, url: String?) = loader.set(false)
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleNav(request.url)
 
@@ -98,12 +106,15 @@ class YouTubeActivity : Activity() {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(this@YouTubeActivity, "Thiết bị chưa có trình duyệt để mở liên kết này", Toast.LENGTH_SHORT).show()
+                    Ui.toast(this@YouTubeActivity, "Thiết bị chưa có trình duyệt để mở liên kết này")
                 }
                 return true
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            // Bỏ ô xám có nút ▶ mà WebView vẽ khi video chưa chạy (thay bằng vòng xoay của app)
+            override fun getDefaultVideoPoster(): Bitmap = Loader.blankPoster
+
             // YouTube cần DRM (Widevine) để phát; WebView mặc định từ chối nên báo
             // "video format is not supported". Chỉ cấp cho trang youtube.com.
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -148,7 +159,7 @@ class YouTubeActivity : Activity() {
             Prefs.ytHintShown = true
             val hint = if (isTv) "Mẹo: giữ nút Quay lại để mở menu"
             else "Mẹo: chạm nút ⋮ ở góc dưới để mở menu"
-            Toast.makeText(this, hint, Toast.LENGTH_LONG).show()
+            Ui.toast(this, hint, long = true)
         }
     }
 
@@ -230,7 +241,7 @@ class YouTubeActivity : Activity() {
 
     private fun showMenu() {
         val items = arrayOf("Chỉ nghe tiếng (tắt hình)", "Tải lại trang", "Về trang chủ YouTube", "Thoát YouTube")
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> blackout.visibility = View.VISIBLE
@@ -248,5 +259,10 @@ class YouTubeActivity : Activity() {
         web.stopLoading()
         web.destroy()
         super.onDestroy()
+    }
+
+    private inner class LoadBridge {
+        @JavascriptInterface
+        fun set(on: Boolean) = runOnUiThread { if (!isFinishing) loader.set(on) }
     }
 }

@@ -1,0 +1,14 @@
+<!-- Dòng trong hộp thoại: khi được chọn sáng lên thành viên thuốc bo tròn -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <inset android:insetLeft="10dp" android:insetRight="10dp">
+            <shape><solid android:color="@color/dialog_sel" /><corners android:radius="12dp" /></shape>
+        </inset>
+    </item>
+    <item android:state_pressed="true">
+        <inset android:insetLeft="10dp" android:insetRight="10dp">
+            <shape><solid android:color="@color/dialog_sel" /><corners android:radius="12dp" /></shape>
+        </inset>
+    </item>
+    <item><color android:color="@android:color/transparent" /></item>
+</selector>

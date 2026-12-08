@@ -10,11 +10,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -29,7 +26,13 @@ class MoviesActivity : Activity() {
     private lateinit var emptyText: TextView
 
     /** Một hàng đang hiển thị; tự tải thêm trang khi lướt gần cuối. */
-    private class LiveRow(val title: String, val key: String?, val items: ArrayList<Movie>) {
+    private class LiveRow(
+        val title: String, val key: String?, val items: ArrayList<Movie>,
+        /** Hàng riêng của người dùng (Xem tiếp / Danh sách của tôi), lấy trên máy, không tải thêm. */
+        val local: Boolean = false,
+        /** Tiến độ xem theo mã phim (hàng Xem tiếp). */
+        val progress: Map<String, Float> = emptyMap(),
+    ) {
         var page = 1
         var loading = false
         var done = key == null
@@ -45,7 +48,15 @@ class MoviesActivity : Activity() {
     private val rowAdapter = RowAdapter()
     private val idle = IdleTimer(this)
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { idle.reset(); return super.dispatchKeyEvent(event) }
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        idle.reset()
+        // Nút Search / micro trên remote: mở hộp tìm và nghe giọng nói luôn
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) {
+            if (event.action == android.view.KeyEvent.ACTION_UP) askSearch(voice = MovieSearchDialog.voiceAvailable(this))
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { idle.reset(); return super.dispatchTouchEvent(ev) }
     override fun onResume() {
         super.onResume()
@@ -53,6 +64,72 @@ class MoviesActivity : Activity() {
         // Đổi cài đặt "Ẩn phim 18+" -> tải lại danh sách
         if (loadedHideAdult != null && loadedHideAdult != Prefs.hideAdult) { load(); return }
         MovieSession.hiddenId?.let { id -> MovieSession.hiddenId = null; removeMovie(id) }
+        // Vừa xem phim / lưu phim ở trang chi tiết -> cập nhật hàng Xem tiếp, Danh sách của tôi
+        if (homeRows.isNotEmpty() && MovieLibrary.signature() != librarySig) refreshLocal()
+    }
+
+    private var librarySig = ""
+
+    /** Hai hàng riêng của người dùng, đứng đầu trang Phim. */
+    private fun localRows(): List<LiveRow> {
+        librarySig = MovieLibrary.signature()
+        val out = ArrayList<LiveRow>()
+        val recent = MovieLibrary.recent()
+        if (recent.isNotEmpty()) out.add(LiveRow("Xem tiếp", null,
+            recent.mapTo(ArrayList()) { r -> r.movie.copy(badge = r.episode.ifBlank { null }) },
+            local = true, progress = recent.associate { it.movie.id to it.progress }))
+        val favs = MovieLibrary.favorites()
+        if (favs.isNotEmpty()) out.add(LiveRow("Danh sách của tôi", null, ArrayList(favs), local = true))
+        return out
+    }
+
+    /** Dựng lại hai hàng riêng, giữ ô đang chọn (theo phim) nếu đang ở danh sách chính. */
+    private fun refreshLocal() {
+        val onHome = rows === homeRows
+        val spot = if (onHome) focusedSpot() else null
+        homeRows = localRows() + homeRows.filter { !it.local }
+        if (!onHome) return
+        rows = homeRows
+        rowAdapter.notifyDataSetChanged()
+        if (rows.isEmpty()) { showEmpty("Không có phim nào."); return }
+        val (title, id, oldRow, oldItem) = spot ?: return
+        var r = rows.indexOfFirst { it.title == title }
+        val i = if (r >= 0) rows[r].items.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: oldItem else 0
+        if (r < 0) r = oldRow
+        r = r.coerceIn(0, rows.size - 1)
+        focusAt(r, i.coerceIn(0, (rows[r].items.size - 1).coerceAtLeast(0)))
+    }
+
+    private data class Spot(val title: String, val id: String, val row: Int, val item: Int)
+
+    /** Ô poster đang được chọn: hàng nào, phim nào. */
+    private fun focusedSpot(): Spot? {
+        val f = currentFocus ?: return null
+        val rowVh = rowsRv.findContainingViewHolder(f) as? RowAdapter.VH ?: return null
+        val itemPos = rowVh.list.findContainingViewHolder(f)?.bindingAdapterPosition ?: return null
+        val row = rows.getOrNull(rowVh.bindingAdapterPosition) ?: return null
+        val m = row.items.getOrNull(itemPos) ?: return null
+        return Spot(row.title, m.id, rowVh.bindingAdapterPosition, itemPos)
+    }
+
+    private fun focusAt(row: Int, item: Int) {
+        rowsRv.post {
+            rowsRv.scrollToPosition(row)
+            rowsRv.post {
+                val vh = rowsRv.findViewHolderForAdapterPosition(row) as? RowAdapter.VH ?: return@post
+                vh.list.scrollToPosition(item)
+                vh.list.post {
+                    (vh.list.findViewHolderForAdapterPosition(item)?.itemView ?: vh.list.getChildAt(0))?.requestFocus()
+                }
+            }
+        }
+    }
+
+    /** Giữ OK trên poster: thêm / bỏ khỏi Danh sách của tôi. */
+    private fun toggleFavorite(m: Movie) {
+        val added = MovieLibrary.toggleFavorite(m.copy(badge = null))
+        Ui.toast(this, if (added) "Đã lưu “${m.title}” vào Danh sách của tôi" else "Đã bỏ “${m.title}” khỏi Danh sách của tôi")
+        if (homeRows.isNotEmpty()) refreshLocal()
     }
 
     private var loadedHideAdult: Boolean? = null
@@ -113,9 +190,18 @@ class MoviesActivity : Activity() {
             if (isFinishing || src !== source) return@run
             rowsRv.adapter = rowAdapter
             r.onSuccess { list ->
-                homeRows = list.map { LiveRow(it.title, it.key, ArrayList(it.items)) }
+                homeRows = localRows() + list.map { LiveRow(it.title, it.key, ArrayList(it.items)) }
                 showRows(homeRows)
-            }.onFailure { showEmpty("Không tải được danh sách phim.\nKiểm tra kết nối mạng rồi thử lại.\n(${it.message ?: it.javaClass.simpleName})") }
+            }.onFailure {
+                // Mất mạng: vẫn hiện phim đang xem dở / đã lưu (ảnh có thể còn trong bộ nhớ đệm)
+                val local = localRows()
+                if (local.isNotEmpty()) {
+                    homeRows = local
+                    showRows(homeRows)
+                    Ui.toast(this, "Không tải được danh sách phim mới · kiểm tra kết nối mạng", long = true)
+                    return@onFailure
+                }
+                showEmpty("Không tải được danh sách phim.\nKiểm tra kết nối mạng rồi thử lại.\n(${it.message ?: it.javaClass.simpleName})") }
         }
     }
 
@@ -191,26 +277,28 @@ class MoviesActivity : Activity() {
     /** Duyệt theo Thể loại / Quốc gia (gộp mọi nguồn). */
     private fun askBrowse() {
         val kinds = BrowseKind.values()
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
             .setTitle("Duyệt phim")
-            .setItems(kinds.map { it.label }.toTypedArray()) { _, i -> pickBrowse(kinds[i]) }
+            .setItems((kinds.map { it.label } + "Lọc nâng cao…").toTypedArray()) { _, i ->
+                if (i < kinds.size) pickBrowse(kinds[i]) else askSearch(filters = true)
+            }
             .setNegativeButton("Đóng", null)
             .show()
     }
 
     private fun pickBrowse(kind: BrowseKind) {
         val src = source
-        Toast.makeText(this, "Đang tải ${kind.label.lowercase()}…", Toast.LENGTH_SHORT).show()
+        Ui.toast(this, "Đang tải ${kind.label.lowercase()}…")
         Bg.run({ src.browse(kind) }) { r ->
             if (isFinishing) return@run
             r.onSuccess { list ->
                 if (list.isEmpty()) return@onSuccess
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
                     .setTitle(kind.label)
                     .setItems(list.map { it.second }.toTypedArray()) { _, i -> openBrowse(kind, list[i]) }
                     .setNegativeButton("Đóng", null)
                     .show()
-            }.onFailure { Toast.makeText(this, "Không tải được ${kind.label.lowercase()}: ${it.message}", Toast.LENGTH_SHORT).show() }
+            }.onFailure { Ui.toast(this, "Không tải được ${kind.label.lowercase()}: ${it.message}") }
         }
     }
 
@@ -221,42 +309,61 @@ class MoviesActivity : Activity() {
             if (isFinishing) return@run
             r.onSuccess { found ->
                 if (found.isEmpty()) {
-                    Toast.makeText(this, "Chưa có phim ${item.second}", Toast.LENGTH_SHORT).show()
+                    Ui.toast(this, "Chưa có phim ${item.second}")
                     rows.firstOrNull()?.items?.firstOrNull()?.let { showHero(it) }
                 } else showRows(listOf(LiveRow("${kind.label}: ${item.second}", item.first, ArrayList(found))))
-            }.onFailure { Toast.makeText(this, "Lỗi: ${it.message}", Toast.LENGTH_SHORT).show() }
+            }.onFailure { Ui.toast(this, "Lỗi: ${it.message}") }
         }
     }
 
-    private fun askSearch() {
-        val input = EditText(this).apply {
-            hint = "Tên phim…"
-            setSingleLine()
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-        }
-        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Tìm phim")
-            .setView(input)
-            .setPositiveButton("Tìm") { _, _ -> doSearch(input.text.toString()) }
-            .setNeutralButton("Về trang chính") { _, _ -> if (homeRows.isNotEmpty()) showRows(homeRows) else load() }
-            .setNegativeButton("Đóng", null)
-            .create()
-        input.setOnEditorActionListener { _, _, _ -> dlg.dismiss(); doSearch(input.text.toString()); true }
+    /** Điều kiện tìm lần trước: mở lại hộp tìm vẫn giữ nguyên để chỉnh tiếp. */
+    private var lastFilter = SearchFilter()
+
+    /** Hộp tìm đang mở (nhận kết quả giọng nói). */
+    private var searchDlg: MovieSearchDialog? = null
+
+    private fun askSearch(filters: Boolean = false, voice: Boolean = false) {
+        val dlg = MovieSearchDialog(this, lastFilter, filters) { doSearch(it) }
+        searchDlg = dlg
         dlg.show()
+        if (voice) dlg.startVoice()
     }
 
-    private fun doSearch(q: String) {
-        if (q.isBlank()) return
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == MovieSearchDialog.REQ_VOICE) {
+            val text = MovieSearchDialog.voiceResult(resultCode, data)
+            if (resultCode != RESULT_OK) return   // bấm Quay lại: thôi, không báo gì
+            if (text.isNullOrBlank()) Ui.toast(this, "Không nghe rõ, hãy thử nói lại")
+            else searchDlg?.onVoice(text)
+            return
+        }
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /** Tìm nâng cao: một hàng kết quả, lướt tới cuối tự tải thêm trang. */
+    private fun doSearch(f: SearchFilter) {
+        lastFilter = f
         val src = source
-        heroTitle.text = "Đang tìm \"${q.trim()}\"…"
-        Bg.run({ src.search(q) }) { r ->
+        val what = f.describe()
+        val prevTitle = heroTitle.text
+        heroTitle.text = "Đang tìm $what…"
+        Bg.run({ src.searchPage(f, 1) }) { r ->
             if (isFinishing || src !== source) return@run
-            r.onSuccess { found ->
+            r.onSuccess { res ->
+                val found = res?.items.orEmpty()
                 if (found.isEmpty()) {
-                    Toast.makeText(this, "Không tìm thấy \"$q\"", Toast.LENGTH_SHORT).show()
-                    rows.firstOrNull()?.items?.firstOrNull()?.let { showHero(it) }
-                } else showRows(listOf(LiveRow("Kết quả cho \"${q.trim()}\"", null, ArrayList(found))))
-            }.onFailure { Toast.makeText(this, "Lỗi tìm kiếm: ${it.message}", Toast.LENGTH_SHORT).show() }
+                    heroTitle.text = prevTitle
+                    Ui.toast(this, "Không tìm thấy phim nào: $what", long = true)
+                    askSearch(filters = f.hasFilters)   // mở lại để chỉnh từ khoá / bộ lọc
+                } else {
+                    val count = res?.total?.let { " · " + String.format(java.util.Locale.US, "%,d", it).replace(',', '.') + " phim" }.orEmpty()
+                    showRows(listOf(LiveRow("Kết quả: $what$count", f.key(), ArrayList(found))))
+                }
+            }.onFailure {
+                heroTitle.text = prevTitle
+                Ui.toast(this, "Lỗi tìm kiếm: ${it.message}")
+            }
         }
     }
 
@@ -294,6 +401,8 @@ class MoviesActivity : Activity() {
             val poster: ImageView = v.findViewById(R.id.poster)
             val badge: TextView = v.findViewById(R.id.badge)
             val title: TextView = v.findViewById(R.id.title)
+            val progress: View = v.findViewById(R.id.progress)
+            val fill: View = v.findViewById(R.id.progress_fill)
         }
 
         override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
@@ -310,9 +419,18 @@ class MoviesActivity : Activity() {
             h.badge.text = m.badge.orEmpty()
             h.badge.visibility = if (m.badge.isNullOrBlank()) View.GONE else View.VISIBLE
             ImageLoader.load(h.poster, m.poster, 240, m.posterFallback)
+            // Xem tiếp: thanh tiến độ dưới poster (poster rộng 118dp, chừa lề 8dp hai bên)
+            val p = row.progress[m.id]
+            h.progress.visibility = if (p != null && p > 0.01f) View.VISIBLE else View.GONE
+            if (p != null) {
+                val full = (102 * resources.displayMetrics.density).toInt()
+                h.fill.layoutParams = h.fill.layoutParams.apply { width = (full * p.coerceIn(0f, 1f)).toInt().coerceAtLeast(1) }
+            }
+            h.itemView.setOnLongClickListener { toggleFavorite(m); true }
             h.itemView.setOnFocusChangeListener { v, has ->
+                if (has) Ui.unclip(v)
                 val s = if (has) 1.08f else 1f
-                v.animate().scaleX(s).scaleY(s).setDuration(140).start()
+                v.animate().scaleX(s).scaleY(s).setDuration(Ui.FOCUS_MS).setInterpolator(Ui.focusEase).start()
                 h.title.setTextColor(if (has) 0xFFF2F2F2.toInt() else 0xFFC8C8CC.toInt())
                 if (has) showHero(m)
             }

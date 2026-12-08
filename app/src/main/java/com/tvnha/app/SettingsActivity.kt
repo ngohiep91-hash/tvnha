@@ -7,7 +7,6 @@ import android.webkit.WebStorage
 import android.widget.EditText
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 
 class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +51,7 @@ class SettingsActivity : Activity() {
         }
 
         findViewById<TextView>(R.id.clear_yt).setOnClickListener {
-            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
                 .setTitle("Đăng xuất YouTube?")
                 .setMessage("Tài khoản YouTube trên thiết bị này sẽ được đăng xuất và lịch sử xem trong app sẽ bị xoá.")
                 .setPositiveButton("Đăng xuất") { _, _ ->
@@ -130,7 +129,7 @@ class SettingsActivity : Activity() {
         val p = Prefs.playlists.getOrNull(i) ?: return
         val isActive = p == Prefs.activeEntry
         val items = if (isActive) arrayOf("Sửa tên / đường link", "Xoá") else arrayOf("Dùng danh sách này", "Sửa tên / đường link", "Xoá")
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
             .setTitle(p.name)
             .setItems(items) { _, which ->
                 when (items[which]) {
@@ -178,5 +177,5 @@ class SettingsActivity : Activity() {
         s.setOnCheckedChangeListener { _, v -> set(v) }
     }
 
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+    private fun toast(m: String) = Ui.toast(this, m)
 }

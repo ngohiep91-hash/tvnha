@@ -21,7 +21,7 @@
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                 <TextView android:id="@+id/group_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="@color/fg" android:textSize="18sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                <TextView android:id="@+id/hint" android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="Bấm OK để xem · Giữ OK để lưu vào Yêu thích" android:textColor="@color/fg2" android:textSize="12sp" />
             </LinearLayout>
             <FrameLayout android:id="@+id/btn_switch" android:layout_width="44dp" android:layout_height="44dp"

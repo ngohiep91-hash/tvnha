@@ -10,7 +10,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -81,6 +80,7 @@ class IptvActivity : Activity() {
         emptyText = findViewById(R.id.empty_text)
 
         isTv = Device.isTv(this)
+        if (!isTv) findViewById<TextView>(R.id.hint)?.text = "Chạm để xem · Chạm ☆ để lưu vào Yêu thích"
         val portrait = Device.isPortrait(this)
         // Màn dọc (điện thoại): nhóm kênh là thanh trượt ngang, kênh xếp 1 cột
         groupsRv.layoutManager = if (portrait) LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false) else LinearLayoutManager(this)
@@ -133,7 +133,7 @@ class IptvActivity : Activity() {
                 return@load
             }
             buildGroups()
-            if (force) Toast.makeText(this, "Đã cập nhật danh sách kênh", Toast.LENGTH_SHORT).show()
+            if (force) Ui.toast(this, "Đã cập nhật danh sách kênh")
         }
     }
 
@@ -194,7 +194,7 @@ class IptvActivity : Activity() {
         val lists = Prefs.playlists
         val current = lists.indexOf(Prefs.activeEntry)
         val items = lists.map { it.name } + "＋  Thêm link IPTV mới…"
-        val dlg = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        val dlg = android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
             .setTitle(if (isTv) "Danh sách kênh  ·  giữ OK để sửa / xoá" else "Danh sách kênh  ·  giữ để sửa / xoá")
             .setSingleChoiceItems(items.toTypedArray(), current) { d, which ->
                 d.dismiss()
@@ -239,7 +239,7 @@ class IptvActivity : Activity() {
         val added = favs.add(ch.url)
         if (!added) favs.remove(ch.url)
         Prefs.favorites = favs
-        Toast.makeText(this, if (added) "Đã thêm vào Yêu thích" else "Đã bỏ khỏi Yêu thích", Toast.LENGTH_SHORT).show()
+        Ui.toast(this, if (added) "Đã thêm vào Yêu thích" else "Đã bỏ khỏi Yêu thích")
         val scroll = channelsRv.layoutManager?.onSaveInstanceState()
         buildGroups()
         if (!isTv) channelsRv.layoutManager?.onRestoreInstanceState(scroll)

@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Toast
 import java.security.MessageDigest
 
 /**
@@ -18,7 +17,7 @@ object AdultPin {
         MessageDigest.getInstance("SHA-256").digest("tvnha-pin:$pin".toByteArray())
             .joinToString("") { "%02x".format(it) }
 
-    private fun field(a: Activity, hint: String) = EditText(a).apply {
+    private fun field(a: Activity, hint: String) = Ui.field(EditText(a)).apply {
         this.hint = hint
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         filters = arrayOf(android.text.InputFilter.LengthFilter(4))
@@ -35,7 +34,7 @@ object AdultPin {
         }
     }
 
-    private fun toast(a: Activity, m: String) = Toast.makeText(a, m, Toast.LENGTH_SHORT).show()
+    private fun toast(a: Activity, m: String) = Ui.toast(a, m)
 
     /** Hỏi PIN (hoặc đặt PIN lần đầu). [done] nhận true nếu được phép tắt. */
     fun request(a: Activity, done: (Boolean) -> Unit) {
@@ -43,7 +42,7 @@ object AdultPin {
         if (saved.isEmpty()) {
             val p1 = field(a, "Mã PIN mới (4 số)")
             val p2 = field(a, "Nhập lại mã PIN")
-            AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            AlertDialog.Builder(a, R.style.Theme_TVNha_Dialog)
                 .setTitle("Đặt mã PIN")
                 .setMessage("Cần mã PIN để tắt \"Ẩn phim 18+\", tránh trẻ nhỏ tự tắt. Hãy ghi nhớ mã này.")
                 .setView(box(a, p1, p2))
@@ -61,7 +60,7 @@ object AdultPin {
             return
         }
         val p = field(a, "Mã PIN (4 số)")
-        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(a, R.style.Theme_TVNha_Dialog)
             .setTitle("Nhập mã PIN")
             .setMessage("Nhập mã PIN để tắt \"Ẩn phim 18+\".")
             .setView(box(a, p))

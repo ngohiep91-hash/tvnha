@@ -29,12 +29,26 @@ class PlayerActivity : Activity() {
     private lateinit var view: PlayerView
     private lateinit var osd: TextView
     private lateinit var error: TextView
+    private lateinit var loader: Loader
     private val handler = Handler(Looper.getMainLooper())
     private val hideOsd = Runnable { osd.visibility = View.GONE }
     private var retried = false
     private var playGen = 0
     private var isTv = true
     private lateinit var gestures: GestureDetector
+
+    // Phim bộ: "Bỏ qua giới thiệu" đầu tập, thẻ đếm ngược sang tập kế cuối tập
+    private lateinit var skipBtn: TextView
+    private lateinit var nextCard: View
+    private lateinit var nextName: TextView
+    private lateinit var nextNow: TextView
+    private var skipUsed = false
+    private var nextCancelled = false
+    /** Handler riêng: switchChannel() xoá hết việc của [handler], không được xoá vòng kiểm tra này. */
+    private val ticker = Handler(Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() { updateOverlays(); ticker.postDelayed(this, 500) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +72,16 @@ class PlayerActivity : Activity() {
         view = findViewById(R.id.player)
         osd = findViewById(R.id.osd)
         error = findViewById(R.id.error)
+        loader = Loader(findViewById(R.id.loading))
+        skipBtn = findViewById(R.id.skip_intro)
+        nextCard = findViewById(R.id.next_card)
+        nextName = findViewById(R.id.next_name)
+        nextNow = findViewById(R.id.next_now)
+        skipBtn.setOnClickListener { skipIntro() }
+        nextNow.setOnClickListener { playNextNow() }
+        findViewById<View>(R.id.next_cancel).setOnClickListener { cancelNext() }
+        // Màn cảm ứng: chạm thẳng vào nút, không cần dòng hướng dẫn remote
+        if (!isTv) findViewById<View>(R.id.next_hint).visibility = View.GONE
 
         player = ExoPlayer.Builder(this).build()
         // Phim: thanh điều khiển có nút ⏮ ⏭ để đổi tập
@@ -69,6 +93,7 @@ class PlayerActivity : Activity() {
                     retried = true
                     handler.postDelayed({ play(PlaySession.index) }, 1500)
                 } else {
+                    loader.set(false)
                     error.text = if (PlaySession.movie) movieError(e.errorCode)
                     else {
                         val how = if (isTv) "Bấm ▲ ▼ để chuyển kênh khác" else "Vuốt lên / xuống để chuyển kênh khác"
@@ -80,11 +105,22 @@ class PlayerActivity : Activity() {
             }
 
             override fun onPlaybackStateChanged(state: Int) {
+                // Vòng xoay: hiện khi đang chờ dữ liệu, ẩn khi có hình hoặc hết phim
+                when (state) {
+                    Player.STATE_BUFFERING -> loader.set(true)
+                    Player.STATE_READY, Player.STATE_ENDED -> loader.set(false)
+                }
                 if (state == Player.STATE_READY) error.visibility = View.GONE
                 // Phim bộ: hết tập thì tự sang tập kế
                 if (state == Player.STATE_ENDED && PlaySession.movie) {
                     PlaySession.list.getOrNull(PlaySession.index)?.let { WatchHistory.markWatched(it.url) }
-                    if (PlaySession.index < PlaySession.list.size - 1) switchChannel(1)
+                    when {
+                        // Đã bấm Huỷ ở thẻ "Tập tiếp theo": dừng lại, hiện thanh điều khiển
+                        PlaySession.index < PlaySession.list.size - 1 && nextCancelled -> { hideOverlays(); view.showController() }
+                        PlaySession.index < PlaySession.list.size - 1 -> switchChannel(1)
+                        // Hết tập cuối: bỏ phim khỏi hàng "Xem tiếp"
+                        else -> PlaySession.movieId?.let { MovieLibrary.finish(it) }
+                    }
                 }
             }
         })
@@ -113,6 +149,9 @@ class PlayerActivity : Activity() {
         PlaySession.index = idx
         val ch = list[idx]
         error.visibility = View.GONE
+        skipUsed = false
+        nextCancelled = false
+        hideOverlays()
         val gen = ++playGen
         PlaySession.movieId?.let { id ->
             if (PlaySession.movie) PlaySession.servers.getOrNull(PlaySession.server)?.let { WatchHistory.setLast(id, it.name, idx) }
@@ -121,6 +160,7 @@ class PlayerActivity : Activity() {
         // Tập VSMOV: đọc link .m3u8 thật từ trang nhúng (ở luồng nền) rồi mới phát
         if (VsmovResolver.handles(ch.url)) {
             player.stop()
+            loader.set(true)
             showOsd("${idx + 1}/${list.size}   ${ch.name}\nĐang tải…")
             Bg.run({ VsmovResolver.resolve(ch.url) }) { r ->
                 if (isFinishing || gen != playGen) return@run
@@ -164,6 +204,77 @@ class PlayerActivity : Activity() {
         if (!PlaySession.movie || !::player.isInitialized || player.playbackState == Player.STATE_IDLE) return
         val url = PlaySession.list.getOrNull(PlaySession.index)?.url ?: return
         WatchHistory.save(url, player.currentPosition, player.duration.coerceAtLeast(0))
+        // Tiến độ cho hàng "Xem tiếp"; xem gần hết tập cuối thì bỏ phim khỏi hàng
+        val id = PlaySession.movieId ?: return
+        val eps = PlaySession.servers.getOrNull(PlaySession.server)?.episodes.orEmpty()
+        val ep = if (eps.size > 1) eps.getOrNull(PlaySession.index)?.name.orEmpty() else ""
+        val pos = player.currentPosition
+        val dur = player.duration
+        val lastEp = PlaySession.index >= PlaySession.list.size - 1
+        if (lastEp && dur > 0 && pos > dur - 60_000) MovieLibrary.finish(id) else MovieLibrary.progress(id, ep, pos, dur)
+    }
+
+    // ---------- Bỏ qua giới thiệu / Tập tiếp theo ----------
+
+    private fun hasNextEp() = PlaySession.index < PlaySession.list.size - 1
+
+    /** Gọi mỗi 0,5 giây: hiện / ẩn nút "Bỏ qua giới thiệu" và thẻ "Tập tiếp theo". */
+    private fun updateOverlays() {
+        val state = player.playbackState
+        if (!PlaySession.movie || PlaySession.list.size < 2 || state == Player.STATE_IDLE || error.visibility == View.VISIBLE) {
+            hideOverlays(); return
+        }
+        val pos = player.currentPosition
+        val dur = player.duration
+        // Chỉ với tập dài hơn 5 phút (tránh trailer / clip ngắn)
+        val longEp = dur > 5 * 60_000
+        val left = dur - pos
+        val wantNext = longEp && hasNextEp() && !nextCancelled && state == Player.STATE_READY && left in 0L..20_000L
+        if (wantNext) {
+            val eps = PlaySession.servers.getOrNull(PlaySession.server)?.episodes
+            nextName.text = eps?.getOrNull(PlaySession.index + 1)?.name ?: "Tập kế"
+            nextNow.text = "▶  Xem ngay · ${(left + 999) / 1000}"
+        }
+        // Đầu tập (giây 5 tới phút 2): nút bỏ qua 90 giây giới thiệu
+        val wantSkip = !wantNext && longEp && !skipUsed && state == Player.STATE_READY && pos in 5_000L..120_000L
+        setShown(nextCard, wantNext, nextNow)
+        setShown(skipBtn, wantSkip, skipBtn)
+    }
+
+    private fun setShown(v: View, on: Boolean, focus: View) {
+        if (on == (v.visibility == View.VISIBLE)) return
+        if (!on) { v.visibility = View.GONE; return }
+        v.alpha = 0f
+        v.visibility = View.VISIBLE
+        v.animate().alpha(1f).setDuration(200).start()
+        if (isTv && !view.isControllerFullyVisible) focus.requestFocus()
+    }
+
+    private fun hideOverlays() {
+        if (!::skipBtn.isInitialized) return
+        skipBtn.visibility = View.GONE
+        nextCard.visibility = View.GONE
+    }
+
+    private fun skipIntro() {
+        skipUsed = true
+        skipBtn.visibility = View.GONE
+        val dur = player.duration
+        val to = player.currentPosition + 90_000
+        player.seekTo(if (dur > 0) minOf(to, dur - 5_000) else to)
+    }
+
+    private fun playNextNow() {
+        hideOverlays()
+        if (hasNextEp()) {
+            PlaySession.list.getOrNull(PlaySession.index)?.let { WatchHistory.markWatched(it.url) }
+            switchChannel(1)
+        }
+    }
+
+    private fun cancelNext() {
+        nextCancelled = true
+        nextCard.visibility = View.GONE
     }
 
     // ---------- Gợi ý đổi nguồn khi tập lỗi ----------
@@ -256,6 +367,14 @@ class PlayerActivity : Activity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         if (e.action == KeyEvent.ACTION_DOWN) {
             val controls = view.isControllerFullyVisible
+            val ok = e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER
+            // Thẻ "Tập tiếp theo": OK = xem ngay, Quay lại = huỷ (ở lại tập này)
+            if (!controls && nextCard.visibility == View.VISIBLE) {
+                if (ok) { playNextNow(); return true }
+                if (e.keyCode == KeyEvent.KEYCODE_BACK) { cancelNext(); return true }
+            }
+            // Nút "Bỏ qua giới thiệu" đang hiện: OK = bỏ qua
+            if (!controls && ok && skipBtn.visibility == View.VISIBLE) { skipIntro(); return true }
             when (e.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP -> { switchChannel(-1); return true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN -> { switchChannel(1); return true }
@@ -281,17 +400,21 @@ class PlayerActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        ticker.removeCallbacks(tick)
+        ticker.post(tick)
         if (::player.isInitialized && player.playbackState == Player.STATE_IDLE) play(PlaySession.index)
     }
 
     override fun onStop() {
         super.onStop()
+        ticker.removeCallbacks(tick)
         savePosition()
         player.stop()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        ticker.removeCallbacksAndMessages(null)
         player.release()
         super.onDestroy()
     }

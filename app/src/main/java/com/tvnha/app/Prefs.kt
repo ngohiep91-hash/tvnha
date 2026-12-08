@@ -107,6 +107,17 @@ object Prefs {
         get() = sp.getBoolean("hide_adult", true)
         set(v) = sp.edit().putBoolean("hide_adult", v).apply()
 
+    /** Từ khoá tìm phim gần đây (mới nhất trước, tối đa 10). */
+    var searchHistory: List<String>
+        get() = sp.getString("search_history", "")!!.split('\n').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("search_history", v.take(10).joinToString("\n")).apply()
+
+    fun addSearch(q: String) {
+        val k = q.trim().replace('\n', ' ')
+        if (k.isEmpty()) return
+        searchHistory = listOf(k) + searchHistory.filter { !it.equals(k, ignoreCase = true) }
+    }
+
     /** Bản băm mã PIN để tắt "Ẩn phim 18+" (rỗng = chưa đặt). */
     var adultPinHash: String
         get() = sp.getString("adult_pin", "")!!

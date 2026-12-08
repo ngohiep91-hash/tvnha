@@ -5,7 +5,6 @@ import android.app.AlertDialog
 import android.text.InputType
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.Toast
 
 /** Hộp thoại thêm / sửa danh sách kênh IPTV — dùng chung cho màn IPTV và Cài đặt. */
 object PlaylistDialogs {
@@ -23,19 +22,19 @@ object PlaylistDialogs {
             val p = (20 * d).toInt()
             setPadding(p, (8 * d).toInt(), p, 0)
         }
-        val name = EditText(a).apply {
+        val name = Ui.field(EditText(a)).apply {
             hint = "Tên, ví dụ: Bóng đá"
             setSingleLine()
             setText(old?.name.orEmpty())
         }
-        val link = EditText(a).apply {
+        val link = Ui.field(EditText(a)).apply {
             hint = "Đường link M3U, ví dụ: https://…/list.m3u"
             setSingleLine()
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setText(old?.url.orEmpty())
         }
         box.addView(name); box.addView(link)
-        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(a, R.style.Theme_TVNha_Dialog)
             .setTitle(if (old == null) "Thêm danh sách kênh" else "Sửa danh sách kênh")
             .setView(box)
             .setPositiveButton("Lưu") { _, _ ->
@@ -66,7 +65,7 @@ object PlaylistDialogs {
     fun delete(a: Activity, i: Int, onDeleted: (wasActive: Boolean) -> Unit) {
         val lists = Prefs.playlists.toMutableList()
         val p = lists.getOrNull(i) ?: return
-        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(a, R.style.Theme_TVNha_Dialog)
             .setTitle("Xoá \"${p.name}\"?")
             .setMessage("Danh sách này sẽ bị xoá khỏi app.")
             .setPositiveButton("Xoá") { _, _ ->
@@ -91,7 +90,7 @@ object PlaylistDialogs {
     fun manage(a: Activity, i: Int, onChanged: (activeChanged: Boolean) -> Unit) {
         val p = Prefs.playlists.getOrNull(i) ?: return
         val isActive = p == Prefs.activeEntry
-        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder(a, R.style.Theme_TVNha_Dialog)
             .setTitle(p.name)
             .setItems(arrayOf("Sửa tên / đường link", "Xoá")) { _, which ->
                 if (which == 0) edit(a, i) { onChanged(isActive) }
@@ -101,5 +100,5 @@ object PlaylistDialogs {
             .show()
     }
 
-    private fun toast(a: Activity, m: String) = Toast.makeText(a, m, Toast.LENGTH_SHORT).show()
+    private fun toast(a: Activity, m: String) = Ui.toast(a, m)
 }

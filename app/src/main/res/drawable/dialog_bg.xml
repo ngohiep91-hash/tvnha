@@ -1,0 +1,5 @@
+<!-- Nền hộp thoại: khối xám đậm bo tròn, giống bảng menu của Apple TV -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp" android:insetRight="16dp" android:insetTop="16dp" android:insetBottom="16dp">
+    <shape><solid android:color="@color/dialog" /><corners android:radius="20dp" /></shape>
+</inset>

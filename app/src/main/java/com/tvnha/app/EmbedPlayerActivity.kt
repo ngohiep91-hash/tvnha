@@ -35,6 +35,7 @@ class EmbedPlayerActivity : Activity() {
     private var isTv = true
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
+    private lateinit var loader: Loader
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,6 +66,7 @@ class EmbedPlayerActivity : Activity() {
         val m = (24 * resources.displayMetrics.density).toInt()
         root.addView(osd, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { gravity = android.view.Gravity.TOP or android.view.Gravity.START; setMargins(m, m, m, m) })
+        loader = Loader(Loader.spinner(root), timeoutMs = 30_000)
         setContentView(root)
 
         web.settings.apply {
@@ -80,6 +82,9 @@ class EmbedPlayerActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.isForMainFrame
         }
         web.webChromeClient = object : WebChromeClient() {
+            // Bỏ ô xám có nút ▶ mà WebView vẽ khi video chưa chạy (thay bằng vòng xoay của app)
+            override fun getDefaultVideoPoster(): android.graphics.Bitmap = Loader.blankPoster
+
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 if (customView != null) { callback.onCustomViewHidden(); return }
                 customView = view
@@ -106,6 +111,7 @@ class EmbedPlayerActivity : Activity() {
         val ch = list[idx]
         // Ghi tập xem gần nhất (vị trí trong tập do trình phát web tự nhớ)
         PlaySession.movieId?.let { id -> PlaySession.servers.getOrNull(PlaySession.server)?.let { WatchHistory.setLast(id, it.name, idx) } }
+        loader.set(true)
         web.loadDataWithBaseURL("https://tvnha.app/player", page(ch.url), "text/html", "utf-8", null)
         web.requestFocus()
         val hint = if (isTv) "OK: dừng/phát · ◀ ▶ tua · ▲ ▼ đổi tập" else ""
@@ -118,10 +124,11 @@ class EmbedPlayerActivity : Activity() {
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style></head>
 <body><iframe id="f" src="$safe" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
 <script>
-var t=0;
+var t=0,r=0;
 function send(c,v){var f=document.getElementById('f');if(f&&f.contentWindow)f.contentWindow.postMessage({source:'bingeapi_player_command',command:c,value:v},'*');}
 function seekBy(s){t=Math.max(0,t+s);send('seek',t);}
 window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bingeapi_player')return;
+ if(!r&&(d.event==='time'||d.event==='play'||d.event==='playing')){r=1;TVNha.ready();}
  if(d.event==='time'||d.event==='seek')t=Number(d.info)||t;
  else if(d.event==='ended')TVNha.ended();
  else if(d.event==='error')TVNha.error(String(d.info||''));});
@@ -145,6 +152,11 @@ window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bi
     private inner class Bridge {
         // Được gọi từ luồng của WebView -> chuyển về luồng giao diện
         @JavascriptInterface
+        fun ready() {
+            handler.post { if (!isFinishing) loader.set(false) }
+        }
+
+        @JavascriptInterface
         fun ended() {
             handler.post {
                 if (!isFinishing && PlaySession.index < PlaySession.list.size - 1) switchEpisode(1)
@@ -155,6 +167,7 @@ window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bi
         fun error(msg: String) {
             handler.post {
                 if (!isFinishing) {
+                    loader.set(false)
                     val how = if (PlaySession.list.size > 1 && isTv) "\nBấm ▲ ▼ để chuyển tập khác" else ""
                     showOsd("BingeAPI chưa phát được tập này${if (msg.isNotBlank()) " ($msg)" else ""}$how")
                 }

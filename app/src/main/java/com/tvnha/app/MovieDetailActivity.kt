@@ -10,7 +10,6 @@ import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -48,6 +47,7 @@ class MovieDetailActivity : Activity() {
         findViewById<View>(R.id.loading).visibility = View.VISIBLE
         Ui.focusScale(play)
         Ui.focusScale(findViewById(R.id.btn_restart))
+        Ui.focusScale(findViewById(R.id.btn_fav))
 
         Bg.run({ src.detail(id) }) { r ->
             if (isFinishing) return@run
@@ -55,7 +55,7 @@ class MovieDetailActivity : Activity() {
             r.onSuccess { bind(it) }.onFailure {
                 if (it is HiddenAdultException) MovieSession.hiddenId = id
                 val msg = if (it is HiddenAdultException) it.message else "Không tải được phim: ${it.message}"
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                Ui.toast(this, msg, long = true)
                 finish()
             }
         }
@@ -70,10 +70,21 @@ class MovieDetailActivity : Activity() {
         ImageLoader.load(findViewById(R.id.poster), m.poster, 360, m.posterFallback)
         ImageLoader.load(findViewById(R.id.backdrop), m.backdrop ?: m.poster, 640, m.backdropFallback)
 
+        // Lưu vào / bỏ khỏi Danh sách của tôi
+        val fav = findViewById<TextView>(R.id.btn_fav)
+        fav.visibility = View.VISIBLE
+        updateFav()
+        fav.setOnClickListener {
+            val added = MovieLibrary.toggleFavorite(m.copy(id = movieId, badge = null))
+            updateFav()
+            Ui.toast(this, if (added) "Đã lưu vào Danh sách của tôi" else "Đã bỏ khỏi Danh sách của tôi")
+        }
+
         val play = findViewById<TextView>(R.id.btn_play)
         if (d.servers.isEmpty()) {
+            fav.requestFocus()
             play.visibility = View.GONE
-            findViewById<TextView>(R.id.ep_label).text = "Phim này chưa có tập nào để xem"
+            findViewById<TextView>(R.id.ep_label).apply { text = "Phim này chưa có tập nào để xem"; visibility = View.VISIBLE }
             return
         }
         play.visibility = View.VISIBLE
@@ -161,6 +172,17 @@ class MovieDetailActivity : Activity() {
         }
     }
 
+    private fun updateFav() {
+        val saved = MovieLibrary.isFavorite(movieId)
+        val short = Device.isPortrait(this)
+        findViewById<TextView>(R.id.btn_fav).text = when {
+            saved && short -> "✓  Đã lưu"
+            saved -> "✓  Trong danh sách"
+            short -> "＋  Lưu"
+            else -> "＋  Danh sách của tôi"
+        }
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private fun playAt(srv: Int, i: Int) {
@@ -171,6 +193,9 @@ class MovieDetailActivity : Activity() {
         PlaySession.servers = d.servers
         PlaySession.useServer(srv, i)
         WatchHistory.setLast(movieId, d.servers[srv].name, PlaySession.index)
+        // Đưa phim lên đầu hàng "Xem tiếp" của trang Phim
+        val eps = d.servers[srv].episodes
+        MovieLibrary.touch(d.movie.copy(id = movieId, badge = null), if (eps.size > 1) eps[PlaySession.index].name else "")
         // BingeAPI là trình phát web -> WebView; còn lại phát bằng ExoPlayer
         val web = PlaySession.isWebServer(srv)
         startActivity(Intent(this, if (web) EmbedPlayerActivity::class.java else PlayerActivity::class.java))

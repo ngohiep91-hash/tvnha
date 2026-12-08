@@ -22,7 +22,8 @@ class MainActivity : Activity() {
         bind(R.id.card_movies, MoviesActivity::class.java)
         bind(R.id.btn_settings, SettingsActivity::class.java)
         // Mẹo về remote chỉ hiện trên tivi
-        if (!Device.isTv(this)) findViewById<View>(R.id.tip).visibility = View.GONE
+        // và chỉ tới khi đã mở YouTube lần đầu (lúc đó app đã nhắc trong YouTube) — màn chính gọn hơn
+        if (!Device.isTv(this) || Prefs.ytHintShown) findViewById<View>(R.id.tip).visibility = View.GONE
         findViewById<View>(R.id.card_youtube).requestFocus()
     }
 

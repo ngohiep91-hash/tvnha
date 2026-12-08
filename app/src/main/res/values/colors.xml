@@ -6,4 +6,8 @@
     <color name="fg">#F2F2F2</color>
     <color name="fg2">#8A8A8E</color>
     <color name="accent">#FF3B30</color>
+    <color name="on">#30D158</color>
+    <!-- Hộp thoại -->
+    <color name="dialog">#1C1C1E</color>
+    <color name="dialog_sel">#3A3A3C</color>
 </resources>

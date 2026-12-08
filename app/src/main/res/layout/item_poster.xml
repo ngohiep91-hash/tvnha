@@ -9,6 +9,13 @@
             android:layout_gravity="top|end" android:layout_margin="6dp" android:background="@drawable/badge_bg"
             android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"
             android:textColor="@color/fg" android:textSize="10sp" android:textStyle="bold" android:visibility="gone" />
+        <!-- "Xem tiếp": thanh tiến độ mỏng dưới đáy poster -->
+        <FrameLayout android:id="@+id/progress" android:layout_width="match_parent" android:layout_height="4dp"
+            android:layout_gravity="bottom" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginBottom="8dp"
+            android:background="@drawable/progress_track" android:visibility="gone">
+            <View android:id="@+id/progress_fill" android:layout_width="0dp" android:layout_height="match_parent"
+                android:background="@drawable/progress_fill" />
+        </FrameLayout>
     </FrameLayout>
     <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_marginTop="6dp" android:ellipsize="end" android:singleLine="true"

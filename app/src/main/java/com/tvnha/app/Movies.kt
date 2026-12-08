@@ -68,9 +68,92 @@ interface MovieSource {
     fun detail(id: String): MovieDetail
     /** Danh sách để duyệt: thể loại hoặc quốc gia -> (khoá hàng dùng với page(), tên). */
     fun browse(kind: BrowseKind): List<Pair<String, String>>
+    /** Tìm nâng cao (từ khoá + bộ lọc), có phân trang. null = nguồn này không lọc được như yêu cầu. */
+    fun searchPage(f: SearchFilter, page: Int): SearchPage?
 }
 
 enum class BrowseKind(val path: String, val label: String) { GENRE("the-loai", "Thể loại"), COUNTRY("quoc-gia", "Quốc gia") }
+
+/** Loại phim: đường dẫn danh sách KKPhim + giá trị trường "type" trong dữ liệu. */
+enum class MovieType(val label: String, val list: String, val api: String) {
+    SINGLE("Phim lẻ", "phim-le", "single"),
+    SERIES("Phim bộ", "phim-bo", "series"),
+    CARTOON("Hoạt hình", "hoat-hinh", "hoathinh"),
+    TV("TV Shows", "tv-shows", "tvshows"),
+}
+
+enum class SearchLang(val label: String, val slug: String) {
+    VIETSUB("Vietsub", "vietsub"), DUB("Thuyết minh", "thuyet-minh"), VOICE("Lồng tiếng", "long-tieng"),
+}
+
+enum class SearchSort(val label: String, val field: String?, val dir: String?) {
+    UPDATED("Mới cập nhật", null, null),
+    ADDED("Mới thêm vào", "_id", "desc"),
+    YEAR_DESC("Năm: mới → cũ", "year", "desc"),
+    YEAR_ASC("Năm: cũ → mới", "year", "asc"),
+}
+
+/** Một trang kết quả tìm kiếm; [total] = tổng số phim nếu biết chính xác. */
+class SearchPage(val items: List<Movie>, val total: Int?)
+
+/**
+ * Điều kiện tìm phim. Thể loại / quốc gia lưu dạng (slug, tên hiển thị).
+ * [key] biến thành khoá hàng để tải thêm trang qua MovieSource.page().
+ */
+data class SearchFilter(
+    val keyword: String = "",
+    val type: MovieType? = null,
+    val category: Pair<String, String>? = null,
+    val country: Pair<String, String>? = null,
+    val year: Int? = null,
+    val lang: SearchLang? = null,
+    val sort: SearchSort = SearchSort.UPDATED,
+) {
+    val isEmpty get() = keyword.isBlank() && type == null && category == null && country == null && year == null && lang == null
+    val hasFilters get() = type != null || category != null || country != null || year != null || lang != null || sort != SearchSort.UPDATED
+    /** Chỉ từ khoá (+ năm): nguồn không có bộ lọc vẫn tìm được. */
+    val basic get() = type == null && category == null && country == null && lang == null && sort == SearchSort.UPDATED
+
+    fun describe(): String = listOfNotNull(
+        keyword.trim().takeIf { it.isNotEmpty() }?.let { "\"$it\"" },
+        type?.label, category?.second, country?.second, year?.toString(), lang?.label,
+        sort.takeIf { it != SearchSort.UPDATED }?.label,
+    ).joinToString(" · ")
+
+    fun key(): String {
+        fun e(v: String) = java.net.URLEncoder.encode(v, "UTF-8")
+        val parts = listOfNotNull(
+            "k=" + e(keyword.trim()),
+            type?.let { "t=${it.name}" },
+            category?.let { "c=" + e(it.first) + "," + e(it.second) },
+            country?.let { "n=" + e(it.first) + "," + e(it.second) },
+            year?.let { "y=$it" },
+            lang?.let { "l=${it.name}" },
+            "s=${sort.name}",
+        )
+        return KEY + parts.joinToString("&")
+    }
+
+    companion object {
+        const val KEY = "tim?"
+
+        fun parse(key: String): SearchFilter {
+            fun d(v: String) = java.net.URLDecoder.decode(v, "UTF-8")
+            val m = key.removePrefix(KEY).split('&').filter { '=' in it }
+                .associate { it.substringBefore('=') to it.substringAfter('=') }
+            fun pair(v: String?) = v?.let { d(it.substringBefore(',')) to d(it.substringAfter(',')) }
+            return SearchFilter(
+                keyword = d(m["k"].orEmpty()),
+                type = m["t"]?.let { t -> MovieType.values().firstOrNull { it.name == t } },
+                category = pair(m["c"]),
+                country = pair(m["n"]),
+                year = m["y"]?.toIntOrNull(),
+                lang = m["l"]?.let { l -> SearchLang.values().firstOrNull { it.name == l } },
+                sort = m["s"]?.let { x -> SearchSort.values().firstOrNull { it.name == x } } ?: SearchSort.UPDATED,
+            )
+        }
+    }
+}
 
 object MovieSources {
     /** Các nguồn có danh mục, theo thứ tự ưu tiên (thông tin phim lấy từ nguồn đầu tiên có phim). */
@@ -188,6 +271,26 @@ abstract class OphimLikeSource : MovieSource {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         return parseList(JSONObject(Http.getText(searchUrl(q))))
+    }
+
+    /**
+     * Mặc định (nguồn không có bộ lọc): chỉ tìm theo từ khoá, lọc năm ngay trên máy.
+     * Có bộ lọc khác -> null (bỏ qua nguồn này).
+     */
+    override fun searchPage(f: SearchFilter, page: Int): SearchPage? {
+        val q = f.keyword.trim()
+        if (!f.basic || q.isEmpty()) return null
+        val root = JSONObject(Http.getText(searchUrl(q) + "&page=$page"))
+        var list = parseList(root)
+        f.year?.let { y -> list = list.filter { it.year == y } }
+        return SearchPage(list, if (f.year == null) total(root) else null)
+    }
+
+    /** Tổng số phim từ phần phân trang (KKPhim: data.params.pagination, VSMOV: pagination). */
+    protected fun total(root: JSONObject): Int? {
+        val r = root.optJSONObject("data") ?: root
+        val p = r.optJSONObject("params")?.optJSONObject("pagination") ?: r.optJSONObject("pagination") ?: return null
+        return p.optInt("totalItems", -1).takeIf { it >= 0 }
     }
 
     protected abstract fun browseUrl(kind: BrowseKind): String
@@ -323,6 +426,36 @@ object KKPhimSource : OphimLikeSource() {
     override fun parseList(root: JSONObject): List<Movie> {
         val data = root.optJSONObject("data") ?: return emptyList()
         return items(data.optJSONArray("items"), data.str("APP_DOMAIN_CDN_IMAGE") ?: CDN)
+    }
+
+    /**
+     * Tìm nâng cao — KKPhim lọc được đủ: thể loại, quốc gia, năm, ngôn ngữ, sắp xếp.
+     * Loại phim: không có từ khoá thì dùng danh sách theo loại (lọc ở máy chủ);
+     * có từ khoá thì lọc theo trường "type" ngay trên máy.
+     */
+    override fun searchPage(f: SearchFilter, page: Int): SearchPage {
+        val q = f.keyword.trim()
+        val type = f.type
+        val p = StringBuilder()
+        f.category?.let { p.append("&category=").append(enc(it.first)) }
+        f.country?.let { p.append("&country=").append(enc(it.first)) }
+        f.year?.let { p.append("&year=").append(it) }
+        f.lang?.let { p.append("&sort_lang=").append(it.slug) }
+        f.sort.field?.let { p.append("&sort_field=").append(it).append("&sort_type=").append(f.sort.dir) }
+        val byList = q.isEmpty() && type != null
+        val url = if (byList) "$API/v1/api/danh-sach/${type!!.list}?page=$page&limit=36$p"
+        else "$API/v1/api/tim-kiem?keyword=${enc(q)}&page=$page&limit=${if (type != null) 64 else 36}$p"
+        val root = JSONObject(Http.getText(url))
+        val data = root.optJSONObject("data") ?: return SearchPage(emptyList(), 0)
+        var arr = data.optJSONArray("items")
+        val localType = type != null && !byList
+        if (localType && arr != null) {
+            val src = arr
+            arr = org.json.JSONArray().also { out ->
+                for (i in 0 until src.length()) src.optJSONObject(i)?.takeIf { it.optString("type") == type!!.api }?.let { out.put(it) }
+            }
+        }
+        return SearchPage(items(arr, data.str("APP_DOMAIN_CDN_IMAGE") ?: CDN), if (localType) null else total(root))
     }
 
     override fun episode(e: JSONObject, index: Int): Episode? {
@@ -579,7 +712,15 @@ object CatalogSource : MovieSource {
     }
 
     override fun page(key: String, page: Int): List<Movie> =
-        merge(each(paths(key).map { (src, path) -> { src.page(path, page) } }))
+        if (key.startsWith(SearchFilter.KEY)) searchPage(SearchFilter.parse(key), page).items
+        else merge(each(paths(key).map { (src, path) -> { src.page(path, page) } }))
+
+    /** Tìm ở mọi nguồn lọc được, trộn kết quả; tổng số chỉ chính xác khi có đúng một nguồn trả về. */
+    override fun searchPage(f: SearchFilter, page: Int): SearchPage {
+        if (Prefs.hideAdult) AdultFilter.refreshIfStale()
+        val res = each(sources.map { src -> { src.searchPage(f, page) } }).filterNotNull()
+        return SearchPage(merge(res.map { it.items }), res.singleOrNull()?.total)
+    }
 
     override fun home(): List<MovieRow> {
         if (Prefs.hideAdult) AdultFilter.refreshIfStale()

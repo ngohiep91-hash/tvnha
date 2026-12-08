@@ -204,3 +204,18 @@
     try { updateSponsor(v); } catch (e) {}
   }, 500);
 })();
+
+/* Báo cho app biết video đang chờ tải hay đã chạy, để hiện / ẩn vòng xoay "đang tải". */
+(function () {
+  if (window.__tvnhaLoad || !window.TVNhaLoad) return;
+  window.__tvnhaLoad = true;
+  function on(names, v) {
+    names.forEach(function (n) {
+      document.addEventListener(n, function (e) {
+        if (e.target && e.target.tagName === 'VIDEO') try { TVNhaLoad.set(v); } catch (_) {}
+      }, true);
+    });
+  }
+  on(['loadstart', 'waiting', 'seeking'], true);
+  on(['playing', 'canplay', 'pause', 'ended', 'error', 'abort', 'emptied'], false);
+})();

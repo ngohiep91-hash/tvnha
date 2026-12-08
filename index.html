@@ -115,6 +115,21 @@
   .pst .fr .art{position:absolute;inset:0}
   .pst .fr img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .pst .fr .nm{position:absolute;left:10px;right:10px;bottom:10px;font-size:13px;font-weight:700;line-height:1.2;color:rgba(255,255,255,.9)}
+  .pst .fr .pg{position:absolute;left:8px;right:8px;bottom:8px;height:4px;border-radius:2px;background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}
+  .pst .fr .pg i{display:block;height:100%;border-radius:2px;background:#F2F2F2}
+  .pst .fr.hp .nm{bottom:20px}
+  .sinrow{display:flex;gap:10px;align-items:center}
+  .sinrow .sin{flex:1}
+  .mic{width:44px;height:44px;border-radius:50%;background:var(--surface);display:flex;align-items:center;justify-content:center;flex:none;transition:transform .18s}
+  .mic svg{width:22px;height:22px}
+  .mic.focus{background:#F2F2F2;color:var(--inv);transform:scale(1.06)}
+  .mic.on{box-shadow:0 0 0 3px #30D158}
+  #skipi{position:absolute;right:36px;bottom:96px;background:#F2F2F2;color:#0B0B0C;padding:11px 22px;border-radius:999px;font-weight:700;font-size:15px;display:none}
+  #nextc{position:absolute;right:36px;bottom:96px;background:rgba(11,11,12,.82);border-radius:12px;padding:16px 18px;display:none;min-width:240px}
+  #nextc .k{font-size:12px;color:var(--fg2)} #nextc .n{font-size:17px;font-weight:700;margin-top:2px}
+  #nextc .b{display:flex;gap:8px;margin-top:12px} #nextc .h{font-size:11px;color:var(--fg2);margin-top:8px}
+  #nxnow{background:#F2F2F2;color:#0B0B0C;padding:9px 18px;border-radius:999px;font-weight:700;font-size:14px}
+  #nxcancel{background:var(--surface);padding:9px 16px;border-radius:999px;font-size:14px}
   .pst .bdg{position:absolute;right:6px;top:6px;background:rgba(11,11,12,.85);border-radius:5px;padding:2px 6px;font-size:10px;font-weight:700;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pst .tt{font-size:13px;color:#C8C8CC;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pst.focus{transform:scale(1.08)} .pst.focus .fr{box-shadow:0 0 0 3px #F2F2F2} .pst.focus .tt{color:var(--fg)}
@@ -174,10 +189,26 @@
   /* YouTube */
   .screen.yt.on{display:flex} .yt{background:#000;align-items:center;justify-content:center;flex-direction:column}
   .yt .ph{color:#8a8a8e;font-size:15px;text-align:center;line-height:1.6}
-  .dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;background:#2a2a2e;border-radius:10px;padding:8px 0;box-shadow:0 10px 40px rgba(0,0,0,.6);display:none}
+  .dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:360px;background:#1C1C1E;border-radius:20px;padding:10px 0;box-shadow:0 0 0 100vmax rgba(0,0,0,.75);display:none}
   .dlg.on{display:block}
   .dlg .it{padding:14px 24px;font-size:16px}
-  .dlg .it.focus{background:#F2F2F2;color:var(--inv)}
+  .dlg .it{margin:0 10px;border-radius:12px;padding:14px 14px}
+  .dlg .it.focus{background:#3A3A3C;color:#F2F2F2}
+  /* Tìm phim nâng cao */
+  .dlg.sdlg{width:600px;max-height:500px;padding:18px 22px 14px;box-sizing:border-box}
+  .sdlg .st{font-size:20px;font-weight:700;margin-bottom:12px}
+  .sdlg .sin{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #3a3a40;background:#2C2C2E;color:#F2F2F2;font:inherit;font-size:15px;outline:none;border-color:transparent}
+  .sdlg .sin.focus{border:2px solid #F2F2F2;padding:11px 13px}
+  .sdlg .sl{font-size:12px;color:var(--fg2);margin:14px 4px 6px}
+  .sdlg .shs{display:flex;gap:8px;overflow:hidden;white-space:nowrap}
+  .sdlg .sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .chp{padding:9px 14px;border-radius:999px;background:#17171A;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+  .chp.sel{background:#232327;box-shadow:inset 0 0 0 1px #F2F2F2}
+  .chp.focus{background:#F2F2F2;color:var(--inv);box-shadow:none}
+  .sdlg .snote{font-size:12px;color:var(--fg2);margin:10px 4px 0;line-height:1.4}
+  .sdlg .sbtns{display:flex;gap:8px;margin-top:14px}
+  .sbt{padding:9px 20px;border-radius:999px;font-size:14px;font-weight:700;color:#cfcfd4}
+  .sbt.focus{background:#F2F2F2;color:var(--inv)}
   .blk{position:absolute;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center}
   .blk.on{display:flex}
 
@@ -192,9 +223,9 @@
   .sw{width:560px;height:56px;box-sizing:border-box;padding:0 16px;white-space:nowrap;border-radius:12px;background:var(--surface);margin-bottom:6px;font-size:16px;display:flex;align-items:center;justify-content:space-between}
   .sw .tg{width:36px;height:14px;border-radius:7px;background:#5a5a60;position:relative}
   .sw .tg:after{content:"";position:absolute;top:-3px;left:-2px;width:20px;height:20px;border-radius:50%;background:#bdbdbd;transition:left .15s}
-  .sw.on .tg{background:#8a8a8e} .sw.on .tg:after{left:18px;background:#F2F2F2}
+  .sw.on .tg{background:rgba(48,209,88,.45)} .sw.on .tg:after{left:18px;background:#30D158}
   .sw.focus{background:#F2F2F2;color:var(--inv)}
-  .sw.focus .tg{background:#c9c9cc} .sw.focus.on .tg:after{background:#0B0B0C}
+  .sw.focus .tg{background:#c9c9cc} .sw.focus.on .tg{background:rgba(48,209,88,.45)} .sw.focus.on .tg:after{background:#30D158}
 
 </style>
 </head>
@@ -262,6 +293,7 @@
       <div class="gear f msearch" data-msearch title="Tìm kiếm"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z"/></svg></div>
       <div class="mrows"><div class="in" id="mrows"></div><div class="mempty" id="mempty"></div></div>
       <div class="mnet" id="mnet"></div>
+      <div class="dlg sdlg" id="msdlg"></div>
       <div class="dlg" id="mdlg"></div>
     </section>
 
@@ -272,7 +304,7 @@
         <div class="pos" id="dpos"></div>
         <div class="info">
           <div class="tl" id="dtl"></div><div class="mt" id="dmt"></div><div class="ds" id="dds"></div>
-          <div class="prow" id="dprow"><div class="play f" data-resume id="dplay">▶&nbsp; Xem ngay</div><div class="rst f" data-restart id="drestart">↺&nbsp; Xem từ đầu</div></div>
+          <div class="prow" id="dprow"><div class="play f" data-resume id="dplay">▶&nbsp; Xem ngay</div><div class="rst f" data-restart id="drestart">↺&nbsp; Xem từ đầu</div><div class="rst f" data-dfav id="dfav">＋&nbsp; Danh sách của tôi</div></div>
           <div class="srvs" id="dsrvs"></div>
           <div class="eplbl" id="deplbl">Danh sách tập</div>
           <div class="eps" id="deps"></div>
@@ -299,6 +331,9 @@
         <div class="row"><span class="live" id="plive">LIVE</span><span>⏸ Tạm dừng</span><span class="muted" id="phint">▲ ▼ đổi kênh khi ẩn thanh điều khiển</span></div>
         <div class="bar"><i id="pbar"></i></div>
       </div>
+      <div id="skipi">Bỏ qua giới thiệu&nbsp; ›</div>
+      <div id="nextc"><div class="k">Tập tiếp theo</div><div class="n" id="nxname"></div>
+        <div class="b"><span id="nxnow"></span><span id="nxcancel">Huỷ</span></div><div class="h">OK: xem ngay · Quay lại: huỷ</div></div>
       <div class="err" id="err">Kênh này hiện không xem được
 Có thể kênh đã ngừng phát hoặc mạng đang chậm.
 
@@ -354,7 +389,7 @@ Bấm ▲ ▼ để chuyển kênh khác
       </div>
     </section>
 
-    <div id="toast" style="position:absolute;left:50%;bottom:40px;transform:translateX(-50%);background:#e8e8e8;color:#111;padding:10px 18px;border-radius:20px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none"></div>
+    <div id="toast" style="position:absolute;left:50%;bottom:40px;transform:translateX(-50%);background:rgba(28,28,30,.95);color:#F2F2F2;border:1px solid rgba(255,255,255,.08);padding:12px 22px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none"></div>
   </div></div></div>
 
 <script>
@@ -544,15 +579,16 @@ Bấm ▲ ▼ để chuyển kênh khác
   function setArt(el,m,field){ var u=m[field]||m.poster;
     el.style.background = (m.sample||!u)? art(m.i||0) : '#17171A center/cover no-repeat url("'+u.replace(/"/g,'%22')+'")'; }
   var mrows=[], homeRows=[], mSearch=false, mSample=false, mLoaded=false, mGen=0, lastPst=null, heroT;
-  function posterHtml(m,ri,mi){
+  function posterHtml(m,ri,mi,pg){
     var inner = m.sample? '<div class="art" style="background:'+art(m.i)+'"></div><div class="nm">'+esc(m.t)+'</div>'
                          : (m.poster? '<img src="'+esc(m.poster)+'" loading="lazy" alt="">' : '');
-    return '<div class="pst f" data-r="'+ri+'" data-m="'+mi+'"><div class="fr">'+inner+(m.b?'<span class="bdg">'+esc(m.b)+'</span>':'')+'</div><div class="tt">'+esc(m.t)+'</div></div>';
+    var bar = pg>0.01? '<div class="pg"><i style="width:'+Math.round(Math.min(1,pg)*100)+'%"></i></div>' : '';
+    return '<div class="pst f" data-r="'+ri+'" data-m="'+mi+'"><div class="fr'+(bar?' hp':'')+'">'+inner+(m.b?'<span class="bdg">'+esc(m.b)+'</span>':'')+bar+'</div><div class="tt">'+esc(m.t)+'</div></div>';
   }
   function renderMovies(){
     var c=document.getElementById('mrows'), h='';
     mrows.forEach(function(r,ri){ h+='<div class="mrow"><div class="rt">'+esc(r.t)+'</div><div class="ps" data-row="'+ri+'">';
-      r.items.forEach(function(m,mi){ h+=posterHtml(m,ri,mi); }); h+='</div></div>'; });
+      r.items.forEach(function(m,mi){ h+=posterHtml(m,ri,mi,r.prog&&r.prog[m.id]); }); h+='</div></div>'; });
     c.innerHTML=h; c.style.transform='translateY(0)'; lastPst=null;
   }
   function skeletonMovies(){
@@ -567,6 +603,37 @@ Bấm ▲ ▼ để chuyển kênh khác
   function scrollMovies(el){ var ri=+el.dataset.r, mi=+el.dataset.m, rowEl=el.parentNode;
     rowEl.style.transform='translateX('+(-Math.max(0,mi-5)*130)+'px)';
     document.getElementById('mrows').style.transform='translateY('+(-ri*231)+'px)'; }
+  // ---- Phim của riêng người dùng (giống app: MovieLibrary) — Xem tiếp + Danh sách của tôi
+  var LIB={recent:[],fav:[]}; try{ LIB=JSON.parse(localStorage.getItem('tvnha.lib'))||LIB; }catch(e){}
+  var libSeen='';
+  function saveLib(){ try{ localStorage.setItem('tvnha.lib',JSON.stringify(LIB)); }catch(e){} }
+  function libM(m){ return {id:m.id,t:m.t,y:m.y,sum:m.sum,poster:m.poster,bd:m.bd,sample:m.sample,i:m.i,n:m.n}; }
+  function libTouch(m,ep){ var old=LIB.recent.filter(function(r){ return r.m.id===m.id; })[0];
+    LIB.recent=[{m:libM(m),ep:ep,p:old&&old.ep===ep?old.p:0}].concat(LIB.recent.filter(function(r){ return r.m.id!==m.id; })).slice(0,20); saveLib(); }
+  function libProgress(id,ep,p){ LIB.recent.forEach(function(r){ if(r.m.id===id){ r.ep=ep; r.p=p; } }); saveLib(); }
+  function libFinish(id){ LIB.recent=LIB.recent.filter(function(r){ return r.m.id!==id; }); saveLib(); }
+  function libIsFav(id){ return LIB.fav.some(function(m){ return m.id===id; }); }
+  function libToggleFav(m){ if(libIsFav(m.id)){ LIB.fav=LIB.fav.filter(function(x){ return x.id!==m.id; }); saveLib(); return false; }
+    LIB.fav=[libM(m)].concat(LIB.fav).slice(0,200); saveLib(); return true; }
+  function localRows(){ libSeen=JSON.stringify(LIB); var out=[];
+    if(LIB.recent.length) out.push({t:'Xem tiếp',local:1,items:LIB.recent.map(function(r){ var m=Object.assign({},r.m); m.b=r.ep||''; return m; }),
+      prog:LIB.recent.reduce(function(o,r){ o[r.m.id]=r.p; return o; },{})});
+    if(LIB.fav.length) out.push({t:'Danh sách của tôi',local:1,items:LIB.fav.map(function(m){ return Object.assign({},m); })});
+    return out; }
+  /** Dựng lại 2 hàng riêng, giữ đúng phim đang chọn (như app). */
+  function refreshLocal(){
+    var fe=(focusEl&&focusEl.classList.contains('pst'))?focusEl:lastPst, spot=null;
+    if(!mSearch&&fe&&document.body.contains(fe)){ var r0=mrows[+fe.dataset.r], m0=r0&&r0.items[+fe.dataset.m]; if(m0) spot={t:r0.t,id:m0.id,r:+fe.dataset.r,m:+fe.dataset.m}; }
+    homeRows=localRows().concat(homeRows.filter(function(r){ return !r.local; }));
+    if(mSearch) return;
+    mrows=homeRows.filter(function(r){ return r.items.length; }); if(!mrows.length) return;
+    renderMovies();
+    var ri=0, mi=0;
+    if(spot){ ri=mrows.findIndex(function(r){ return r.t===spot.t; });
+      if(ri>=0){ mi=mrows[ri].items.findIndex(function(m){ return m.id===spot.id; }); if(mi<0) mi=Math.min(spot.m,mrows[ri].items.length-1); }
+      else { ri=Math.min(spot.r,mrows.length-1); mi=0; } }
+    setFocus(document.querySelector('#mrows .pst[data-r="'+ri+'"][data-m="'+mi+'"]')||document.querySelector('#mrows .pst'));
+  }
   function showMRows(rs,isSearch){
     rs=rs.filter(function(r){ return r.items.length; });
     if(!rs.length){ toast('Không có phim nào'); return; }
@@ -587,9 +654,9 @@ Bấm ▲ ▼ để chuyển kênh khác
         rs=rs.filter(function(r){ return r&&r.items.length; });
         if(!rs.length){ rs=sampleRows(); mSample=true;
           var why=netReport(); toast('Không tải được phim'+(why?' — '+why.split('\n')[0]:'')+' · đang hiện dữ liệu mẫu');
-          showMRows(rs,false); showNetBanner(why); return; }
+          showMRows(localRows().concat(rs),false); showNetBanner(why); return; }
         hideNetBanner();
-        showMRows(rs,false);
+        showMRows(localRows().concat(rs),false);
       });
   }
   // Dải báo lỗi mạng ở trang Phim (dữ liệu mẫu) + nút Thử lại
@@ -602,7 +669,7 @@ Bấm ▲ ▼ để chuyển kênh khác
   function loadMore(ri){
     var r=mrows[ri]; if(!r||!r.key||r.loading||r.done||mSample) return;
     r.loading=true; var gen=mGen;
-    fetchMerged(r.key,r.page+1).then(function(items){
+    (r.sf? searchPage(r.sf,r.page+1).then(function(x){ return x.items; }) : fetchMerged(r.key,r.page+1)).then(function(items){
       r.loading=false; if(gen!==mGen||mrows[ri]!==r) return;
       if(!items.length){ r.done=true; return; }
       r.page++; var seen={}; r.items.forEach(function(m){ seen[m.id]=1; });
@@ -611,17 +678,99 @@ Bấm ▲ ▼ để chuyển kênh khác
       if(row) row.insertAdjacentHTML('beforeend',h);
     }).catch(function(){ r.loading=false; });
   }
-  function doSearch(){
-    var q=window.prompt('Tìm phim (mọi nguồn)',''); if(!q||!q.trim()) return; q=q.trim();
-    if(mSample){ var f=[]; homeRows.forEach(function(r){ r.items.forEach(function(m){ if(m.t.toLowerCase().indexOf(q.toLowerCase())>=0) f.push(m); }); });
-      return f.length? showMRows([{t:'Kết quả cho "'+q+'"',items:f}],true) : toast('Không tìm thấy "'+q+'"'); }
-    document.getElementById('mh').textContent='Đang tìm "'+q+'"…';
-    var gen=mGen;
-    allSettled(ORDER.map(function(id){ return fetchList(SRC[id],SRC[id].search(q)); })).then(function(rs){ if(gen!==mGen) return;
-      var items=merge(rs.filter(Boolean));
-      if(!items.length){ toast('Không tìm thấy "'+q+'"'); if(mrows[0]&&mrows[0].items[0]) heroFor(mrows[0].items[0]); return; }
-      showMRows([{t:'Kết quả cho "'+q+'"',items:items}],true);
-    });
+  // ---- Tìm phim nâng cao (giống app: MovieSearchDialog)
+  //      KKPhim lọc được đủ; VSMOV chỉ tìm theo từ khoá (+ lọc năm trên máy) khi không có bộ lọc khác.
+  var TYPES=[['Phim lẻ','phim-le','single'],['Phim bộ','phim-bo','series'],['Hoạt hình','hoat-hinh','hoathinh'],['TV Shows','tv-shows','tvshows']];
+  var LANGS=[['Vietsub','vietsub'],['Thuyết minh','thuyet-minh'],['Lồng tiếng','long-tieng']];
+  var SORTS=[['Mới cập nhật'],['Mới thêm vào','_id','desc'],['Năm: mới → cũ','year','desc'],['Năm: cũ → mới','year','asc']];
+  var SF={k:'',type:-1,cat:null,country:null,year:null,lang:-1,sort:0}, sfFocus='type';
+  var sHist=[]; try{ sHist=JSON.parse(localStorage.getItem('tvnha.shist')||'[]'); }catch(e){}
+  function saveSHist(){ try{ localStorage.setItem('tvnha.shist',JSON.stringify(sHist)); }catch(e){} }
+  function sfBasic(f){ return f.type<0&&!f.cat&&!f.country&&f.lang<0&&!f.sort; }
+  function sfEmpty(f){ return !f.k&&f.type<0&&!f.cat&&!f.country&&!f.year&&f.lang<0; }
+  function sfDesc(f){ return [f.k?'"'+f.k+'"':null, f.type>=0?TYPES[f.type][0]:null, f.cat&&f.cat[1], f.country&&f.country[1], f.year, f.lang>=0?LANGS[f.lang][0]:null, f.sort?SORTS[f.sort][0]:null].filter(Boolean).join(' · '); }
+  function toMovies(S,arr,cdn){ return arr.filter(function(m){ return !(hideAdult&&isAdult(m)); }).map(function(m){ return toMovie(m,cdn,S); }).filter(function(m){ return m.id&&m.t; }); }
+  function searchPage(f,page){
+    var q=f.k, t=f.type>=0?TYPES[f.type]:null, p='';
+    if(f.cat) p+='&category='+encodeURIComponent(f.cat[0]); if(f.country) p+='&country='+encodeURIComponent(f.country[0]);
+    if(f.year) p+='&year='+f.year; if(f.lang>=0) p+='&sort_lang='+LANGS[f.lang][1]; if(f.sort) p+='&sort_field='+SORTS[f.sort][1]+'&sort_type='+SORTS[f.sort][2];
+    var byList=!q&&t, local=t&&!byList;
+    var url= byList? 'https://phimapi.com/v1/api/danh-sach/'+t[1]+'?page='+page+'&limit=36'+p
+                   : 'https://phimapi.com/v1/api/tim-kiem?keyword='+encodeURIComponent(q)+'&page='+page+'&limit='+(t?64:36)+p;
+    var jobs=[getJ(url).then(function(j){ var d=j.data||{}, arr=d.items||[]; if(local) arr=arr.filter(function(m){ return m.type===t[2]; });
+      return {items:toMovies(SRC.kkphim,arr,d.APP_DOMAIN_CDN_IMAGE||'https://phimimg.com'), total: local? null : ((d.params||{}).pagination||{}).totalItems}; })];
+    if(sfBasic(f)&&q) jobs.push(getJ(SRC.vsmov.search(q)+'&page='+page).then(function(j){ var it=toMovies(SRC.vsmov,j.items||[],j.pathImage);
+      if(f.year) it=it.filter(function(m){ return +m.y===+f.year; }); return {items:it, total: f.year? null : (j.pagination||{}).totalItems}; }));
+    return allSettled(jobs).then(function(rs){ rs=rs.filter(Boolean); if(!rs.length) throw new Error('offline');
+      return {items:merge(rs.map(function(r){ return r.items; })), total: rs.length===1? rs[0].total : null}; });
+  }
+  function openSearchDlg(focusFilters){
+    var d=document.getElementById('msdlg'), h='<div class="st">Tìm phim</div><div class="sinrow"><input class="sin f" id="sin" placeholder="Tên phim — có dấu hay không dấu đều được" value="'+esc(SF.k)+'">'+
+      '<span class="mic f" data-sact="mic" title="Tìm bằng giọng nói"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18,11c0,3.31 -2.69,6 -6,6s-6,-2.69 -6,-6 M12,17 V21"/></svg></span></div>';
+    if(sHist.length) h+='<div class="sl">Tìm gần đây</div><div class="shs">'+sHist.map(function(x,i){ return '<span class="chp f" data-sh="'+i+'">'+esc(x)+'</span>'; }).join('')+'<span class="chp f" data-sh="clr">✕ Xoá lịch sử</span></div>';
+    h+='<div class="sl">Bộ lọc</div><div class="sgrid">'+['type','cat','country','year','lang','sort'].map(function(id){ return '<div class="chp f" data-sf="'+id+'"></div>'; }).join('')+'</div><div class="snote" id="snote"></div>';
+    h+='<div class="sbtns"><span class="sbt f" data-sact="clear">Xoá bộ lọc</span><span style="flex:1"></span><span class="sbt f" data-sact="close">Đóng</span><span class="sbt f" data-sact="go">Tìm</span></div>';
+    d.innerHTML=h; d.classList.add('on'); sfRefresh();
+    setFocus(focusFilters? d.querySelector('[data-sf="type"]') : document.getElementById('sin'));
+  }
+  /** Tìm bằng giọng nói: trình duyệt có nhận giọng nói thì dùng (Chrome), không thì báo. Trên TV dùng micro của remote. */
+  function voiceSearch(){
+    var R=window.SpeechRecognition||window.webkitSpeechRecognition, mic=document.querySelector('#msdlg .mic');
+    if(!R) return toast('Trình duyệt này không nhận giọng nói — trên TV, bấm 🎤 sẽ mở màn hình nghe của Android');
+    var rec=new R(); rec.lang='vi-VN'; rec.maxAlternatives=1; rec.interimResults=false;
+    mic.classList.add('on'); toast('Đang nghe… hãy nói tên phim');
+    rec.onresult=function(e){ var t=e.results[0][0].transcript; document.getElementById('sin').value=t; sfSubmit(); };
+    rec.onerror=function(e){ if(e.error!=='aborted') toast(e.error==='not-allowed'?'Chưa cho phép dùng micro':'Không nghe rõ, hãy thử nói lại'); };
+    rec.onend=function(){ mic.classList.remove('on'); };
+    try{ rec.start(); }catch(e){ mic.classList.remove('on'); toast('Không bật được micro'); }
+  }
+  function closeSearchDlg(){ document.getElementById('msdlg').classList.remove('on'); var a=document.activeElement; if(a&&a.blur) a.blur(); setFocus(document.querySelector('#s-movies .msearch')); }
+  function sfRefresh(){
+    var v={type:'Loại: '+(SF.type>=0?TYPES[SF.type][0]:'Tất cả'), cat:'Thể loại: '+(SF.cat?SF.cat[1]:'Tất cả'), country:'Quốc gia: '+(SF.country?SF.country[1]:'Tất cả'),
+      year:'Năm: '+(SF.year||'Tất cả'), lang:'Ngôn ngữ: '+(SF.lang>=0?LANGS[SF.lang][0]:'Tất cả'), sort:'Sắp xếp: '+SORTS[SF.sort][0]};
+    var on={type:SF.type>=0, cat:!!SF.cat, country:!!SF.country, year:!!SF.year, lang:SF.lang>=0, sort:SF.sort>0};
+    Object.keys(v).forEach(function(id){ var b=document.querySelector('#msdlg [data-sf="'+id+'"]'); if(b){ b.textContent=v[id]; b.classList.toggle('sel',on[id]); } });
+    var n=document.getElementById('snote'); if(n) n.textContent= sfBasic(SF)? '' : 'Khi có bộ lọc, kết quả lấy từ KKPhim. Mở phim ra vẫn thấy đủ các nguồn phát (VSMOV, BingeAPI…).';
+  }
+  var foList=[];
+  function sfPick(id){
+    var sin=document.getElementById('sin'); if(sin) SF.k=sin.value.trim(); sfFocus=id;
+    function show(title,names,cur){ foList=names; dlgOpen(title,['Tất cả'].concat(names).map(function(x,i){ return '<div class="it f" data-fo="'+(i-1)+'">'+(i-1===cur?'● ':'')+esc(x)+'</div>'; }).join(''), '[data-fo="'+cur+'"]'); }
+    if(id==='type') return show('Loại phim',TYPES.map(function(x){ return x[0]; }),SF.type);
+    if(id==='lang') return show('Ngôn ngữ',LANGS.map(function(x){ return x[0]; }),SF.lang);
+    if(id==='sort'){ foList=SORTS; return dlgOpen('Sắp xếp',SORTS.map(function(x,i){ return '<div class="it f" data-fo="'+i+'">'+(i===SF.sort?'● ':'')+x[0]+'</div>'; }).join(''),'[data-fo="'+SF.sort+'"]'); }
+    if(id==='year'){ var ys=[]; for(var y=new Date().getFullYear();y>=1970;y--) ys.push(y); show('Năm phát hành',ys,SF.year?ys.indexOf(+SF.year):-1); foList=ys; return; }
+    var kind=id==='cat'?'the-loai':'quoc-gia', label=id==='cat'?'Thể loại':'Quốc gia';
+    getJ(SRC.kkphim.browse(kind)).then(function(j){ var arr=Array.isArray(j)?j:((j.data&&j.data.items)||j.items||[]);
+      var out=arr.filter(function(o){ return o.slug&&!(hideAdult&&o.slug==='phim-18'); }).map(function(o){ return [o.slug,o.name||o.slug]; });
+      if(id==='cat') out.sort(function(a,b){ return a[1].localeCompare(b[1],'vi'); });
+      else out.sort(function(a,b){ var ra=TOP_C.indexOf(a[0]), rb=TOP_C.indexOf(b[0]); ra=ra<0?999:ra; rb=rb<0?999:rb; return ra-rb||a[1].localeCompare(b[1],'vi'); });
+      var curV=SF[id==='cat'?'cat':'country'], ci=curV? out.findIndex(function(x){ return x[0]===curV[0]; }) : -1;
+      show(label,out.map(function(x){ return x[1]; }),ci); foList=out;
+    }).catch(function(){ toast('Không tải được '+label.toLowerCase()); });
+  }
+  function sfChosen(i){
+    var id=sfFocus;
+    if(id==='type') SF.type=i; else if(id==='lang') SF.lang=i; else if(id==='sort') SF.sort=i;
+    else if(id==='year') SF.year=i<0?null:foList[i]; else if(id==='cat') SF.cat=i<0?null:foList[i]; else if(id==='country') SF.country=i<0?null:foList[i];
+    document.getElementById('mdlg').classList.remove('on'); sfRefresh(); setFocus(document.querySelector('#msdlg [data-sf="'+id+'"]'));
+  }
+  function sfSubmit(){
+    SF.k=document.getElementById('sin').value.trim();
+    if(sfEmpty(SF)) return toast('Nhập tên phim hoặc chọn ít nhất một bộ lọc');
+    if(SF.k){ sHist=[SF.k].concat(sHist.filter(function(x){ return x.toLowerCase()!==SF.k.toLowerCase(); })).slice(0,10); saveSHist(); }
+    closeSearchDlg(); runSearch(JSON.parse(JSON.stringify(SF)));
+  }
+  function runSearch(f){
+    var what=sfDesc(f), mh=document.getElementById('mh'), prev=mh.textContent;
+    if(mSample){ var q=f.k.toLowerCase(), r=[]; homeRows.forEach(function(x){ x.items.forEach(function(m){ if(m.t.toLowerCase().indexOf(q)>=0&&(!f.year||+m.y===+f.year)) r.push(m); }); });
+      return r.length? showMRows([{t:'Kết quả: '+what+' (dữ liệu mẫu)',items:r}],true) : (toast('Không tìm thấy phim nào: '+what), openSearchDlg(!sfBasic(f))); }
+    mh.textContent='Đang tìm '+what+'…'; var gen=mGen;
+    searchPage(f,1).then(function(res){ if(gen!==mGen) return;
+      if(!res.items.length){ mh.textContent=prev; toast('Không tìm thấy phim nào: '+what); return openSearchDlg(!sfBasic(f)); }
+      var cnt= res.total!=null? ' · '+String(res.total).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' phim' : '';
+      showMRows([{t:'Kết quả: '+what+cnt, key:'search', sf:f, items:res.items, page:1}],true);
+    }).catch(function(){ mh.textContent=prev; toast('Lỗi tìm kiếm — kiểm tra mạng'); });
   }
 
   // ---- Duyệt Thể loại / Quốc gia (gộp mọi nguồn)
@@ -630,8 +779,10 @@ Bấm ▲ ▼ để chuyển kênh khác
   function dlgOpen(title,itemsHtml,focusSel){ var d=document.getElementById('mdlg');
     d.innerHTML='<div style="padding:10px 24px 6px;font-size:13px;color:var(--fg2)">'+title+'</div>'+itemsHtml; d.scrollTop=0; d.classList.add('on');
     setFocus(d.querySelector(focusSel||'.it')); }
-  function closeMDlg(){ document.getElementById('mdlg').classList.remove('on'); setFocus(document.querySelector('#s-movies .mbrowse')); }
-  function openBrowseDlg(){ dlgOpen('Duyệt phim', KINDS.map(function(k,i){ return '<div class="it f" data-bk="'+i+'">'+k[1]+'</div>'; }).join('')); }
+  function closeMDlg(){ document.getElementById('mdlg').classList.remove('on');
+    if(document.getElementById('msdlg').classList.contains('on')) return setFocus(document.querySelector('#msdlg [data-sf="'+sfFocus+'"]'));
+    setFocus(document.querySelector('#s-movies .mbrowse')); }
+  function openBrowseDlg(){ dlgOpen('Duyệt phim', KINDS.map(function(k,i){ return '<div class="it f" data-bk="'+i+'">'+k[1]+'</div>'; }).join('')+'<div class="it f" data-bk="adv">Lọc nâng cao…</div>'); }
   function pickBrowse(ki){
     var kind=KINDS[ki]; browseKind=kind; toast('Đang tải '+kind[1].toLowerCase()+'…');
     allSettled(ORDER.map(function(id){ return getJ(SRC[id].browse(kind[0])); })).then(function(rs){
@@ -714,7 +865,7 @@ Bấm ▲ ▼ để chuyển kênh khác
     document.getElementById('dds').textContent=d.desc;
     var lbl=document.getElementById('deplbl');
     if(!d.servers.length){ lbl.textContent='Phim này chưa có tập nào để xem'; lbl.style.display='block'; return; }
-    document.getElementById('dprow').style.display='flex';
+    document.getElementById('dprow').style.display='flex'; updFav();
     var sv=document.getElementById('dsrvs'), h='';
     if(d.servers.length>1) d.servers.forEach(function(s,i){ h+='<div class="srv f" data-srv="'+i+'">'+esc(s.n)+' <span style="opacity:.6">'+(s.eps.length>1?s.eps.length+' tập':'')+'</span></div>'; });
     sv.innerHTML=h; sv.style.display=d.servers.length>1?'flex':'none';
@@ -737,6 +888,7 @@ Bấm ▲ ▼ để chuyển kênh khác
     resumeIdx=i; play.innerHTML='▶&nbsp; '+esc(txt);
     rst.style.display=(txt==='Xem lại'||(i===0&&!pos))?'none':'';
   }
+  function updFav(){ document.getElementById('dfav').innerHTML=libIsFav(curMovie.id)? '✓&nbsp; Trong danh sách' : '＋&nbsp; Danh sách của tôi'; }
   function selectServer(i){
     curSrv=i; [].forEach.call(document.querySelectorAll('#dsrvs .srv'),function(el){ el.classList.toggle('sel', +el.dataset.srv===i); });
     var s=curDet.servers[i], eps=s.eps, multi=eps.length>1, lbl=document.getElementById('deplbl'), box=document.getElementById('deps');
@@ -751,20 +903,49 @@ Bấm ▲ ▼ để chuyển kênh khác
   // ---- phát phim (mô phỏng: mỗi giây xem = 1 phút phim, tập dài 45 phút)
   var playKind='tv', pm=null, wPaused=false, wPos=12, EP_MIN=45;
   function epKey(){ return ek(pm.mid, pm.servers[pm.srv].n, pm.servers[pm.srv].eps[pm.idx].n); }
+  /** Vị trí đang xem (giây phim): mỗi giây thật = 1 phút phim, + phần đã tua / bỏ qua. */
+  function pmPos(){ var key=epKey(); return Math.min(EP_MIN*60,(HIST.pos[key]||0)+(pm.off||0)+(pm.t0?(Date.now()-pm.t0)/1000*60:0)); }
   function savePm(){ if(!pm||!pm.t0) return; var key=epKey(), dur=EP_MIN*60;
-    var pos=Math.min(dur,(HIST.pos[key]||0)+Math.round((Date.now()-pm.t0)/1000)*60); pm.t0=0;
-    HIST.dur[key]=dur; if(pos>dur-60){ delete HIST.pos[key]; HIST.w[key]=1; } else if(pos>=30) HIST.pos[key]=pos; saveHist(); }
+    var pos=Math.round(pmPos()); pm.t0=0; pm.off=0;
+    HIST.dur[key]=dur; if(pos>dur-60){ delete HIST.pos[key]; HIST.w[key]=1; } else if(pos>=30) HIST.pos[key]=pos; saveHist();
+    // Hàng "Xem tiếp": cập nhật tiến độ; xem gần hết tập cuối thì bỏ phim khỏi hàng
+    var eps=pm.servers[pm.srv].eps, lastEp=pm.idx>=eps.length-1;
+    if(lastEp&&pos>dur-60) libFinish(pm.mid); else libProgress(pm.mid, eps.length>1?eps[pm.idx].n:'', pos/dur); }
+  // ---- Bỏ qua giới thiệu / Tập tiếp theo (giống app; bản xem thử: thẻ hiện 10 giây cuối)
+  function pmTick(){
+    var sk=document.getElementById('skipi'), nc=document.getElementById('nextc');
+    if(cur!=='player'||playKind!=='movie'||!pm||!pm.t0||document.getElementById('err').classList.contains('on')){ sk.style.display='none'; nc.style.display='none'; return; }
+    var dur=EP_MIN*60, pos=pmPos(), n=pm.servers[pm.srv].eps.length, hasNext=pm.idx<n-1, left=dur-pos;
+    document.getElementById('pbar').style.width=Math.round(pos/dur*100)+'%';
+    if(left<=0){
+      if(hasNext&&!pm.nextCancelled){ switchEp(1); return; }
+      savePm(); sk.style.display='none'; nc.style.display='none';
+      if(hasNext) showCtrl('pnext'); else toast('Đã xem hết phim');
+      return; }
+    var wantNext=hasNext&&!pm.nextCancelled&&left<=600;
+    if(wantNext){ document.getElementById('nxname').textContent=pm.servers[pm.srv].eps[pm.idx+1].n;
+      document.getElementById('nxnow').innerHTML='▶&nbsp; Xem ngay · '+Math.ceil(left/60); }
+    var real=(Date.now()-pm.s0)/1000;
+    var wantSkip=!wantNext&&n>1&&!pm.skipUsed&&!pm.off&&pm.p0<120&&real>=0.5&&real<9;
+    nc.style.display=wantNext?'block':'none'; sk.style.display=wantSkip?'block':'none';
+  }
+  setInterval(pmTick,250);
+  function ovOn(id){ return document.getElementById(id).style.display==='block'&&!document.getElementById('ctrl').classList.contains('on'); }
+  function skipIntro(){ pm.skipUsed=true; pm.off=(pm.off||0)+90; document.getElementById('skipi').style.display='none'; }
+  function playNextNow(){ document.getElementById('nextc').style.display='none'; switchEp(1); }
+  function cancelNext(){ pm.nextCancelled=true; document.getElementById('nextc').style.display='none'; }
   function movieOsd(){ var e=pm.servers[pm.srv].eps[pm.idx], n=pm.servers[pm.srv].eps.length; return (pm.idx+1)+'/'+n+'&nbsp;&nbsp;&nbsp;'+esc(pm.title)+(n>1?' · '+esc(e.n):''); }
   function playEpisode(srv,k){
     var s=curDet.servers[srv]; if(!s) return;
     pm={title:curMovie.t, mid:curMovie.id, servers:curDet.servers, srv:srv, idx:Math.min(k,s.eps.length-1), t0:0};
     HIST.last[pm.mid]=[s.n,pm.idx]; saveHist();
+    libTouch(curMovie, s.eps.length>1? s.eps[pm.idx].n : '');
     if(s.eps[0].type==='web'){ wPaused=false; wPos=12; return go('web'); }
     playKind='movie'; go('player'); startEp();
   }
   function startEp(){
     var o=document.getElementById('osd'), e=pm.servers[pm.srv].eps[pm.idx], key=epKey(), p=HIST.pos[key]||0;
-    HIST.last[pm.mid]=[pm.servers[pm.srv].n,pm.idx]; saveHist(); pm.t0=Date.now();
+    HIST.last[pm.mid]=[pm.servers[pm.srv].n,pm.idx]; saveHist(); pm.t0=Date.now(); pm.s0=pm.t0; pm.off=0; pm.p0=p; pm.skipUsed=false; pm.nextCancelled=false;
     document.getElementById('err').classList.remove('on');
     o.innerHTML=movieOsd()+(p?'<br><span class="muted" style="font-size:14px">Xem tiếp từ phút '+Math.round(p/60)+'</span>':'')+(e.type==='vsmov'?'<br><span class="muted" style="font-size:14px">Đang tải…</span>':''); showOsd();
     document.getElementById('pbar').style.width=Math.round(p/(EP_MIN*60)*100)+'%';
@@ -850,7 +1031,8 @@ Bấm ▲ ▼ để chuyển kênh khác
   function focusables(){
     var s=screenEl();
     if(cur==='yt'){ var dl=document.getElementById('dlg'); return dl.classList.contains('on')?[].slice.call(dl.querySelectorAll('.f')):[]; }
-    if(cur==='movies'){ var md=document.getElementById('mdlg'); if(md.classList.contains('on')) return [].slice.call(md.querySelectorAll('.f')); }
+    if(cur==='movies'){ var md=document.getElementById('mdlg'); if(md.classList.contains('on')) return [].slice.call(md.querySelectorAll('.f'));
+      var sd=document.getElementById('msdlg'); if(sd.classList.contains('on')) return [].slice.call(sd.querySelectorAll('.f')); }
     if(cur==='player'){ return playKind==='movie'&&document.getElementById('ctrl').classList.contains('on')? [].slice.call(document.querySelectorAll('#pbtns .f')) : []; }
     if(cur==='iptv'){ var pd=document.getElementById('pldlg'); if(pd.classList.contains('on')) return [].slice.call(pd.querySelectorAll('.f')); }
     return [].slice.call(s.querySelectorAll('.f')).filter(function(el){ return el.offsetParent!==null; });
@@ -858,6 +1040,7 @@ Bấm ▲ ▼ để chuyển kênh khác
   function setFocus(el){
     if(focusEl) focusEl.classList.remove('focus');
     focusEl=el; if(!el) return; el.classList.add('focus');
+    if(el.tagName==='INPUT') el.focus(); else if(document.activeElement&&document.activeElement.tagName==='INPUT') document.activeElement.blur();
     if(cur==='settings'){
       var sc=document.getElementById('sscroll'), top=el.offsetTop, off=-(parseFloat((sc.style.transform||'').replace(/[^\d.-]/g,''))||0);
       if(top-off>420) off=top-420; if(top-off<60) off=Math.max(0,top-60);
@@ -883,6 +1066,7 @@ Bấm ▲ ▼ để chuyển kênh khác
       if(!mov) document.getElementById('err').innerHTML='Kênh này hiện không xem được\nCó thể kênh đã ngừng phát hoặc mạng đang chậm.\n\nBấm ▲ ▼ để chuyển kênh khác\n<span style="font-size:12px;color:#8A8A8E">(mã lỗi 2004)</span>'; }
     if(name==='movies'){ document.getElementById('mdlg').classList.remove('on');
       if(!mLoaded||!mrows.length){ loadMovies(); return; }
+      if(homeRows.length&&JSON.stringify(LIB)!==libSeen){ refreshLocal(); if(!mSearch) return; }
       var lp=lastPst&&document.body.contains(lastPst)?lastPst:document.querySelector('#s-movies .pst'); setFocus(lp||document.querySelector('#s-movies .mbrowse')); return; }
     if(name==='mdet'){ if(push===false) refreshDetail(); return; }
     if(name==='web'){ webShow(); return; }
@@ -927,6 +1111,8 @@ Bấm ▲ ▼ để chuyển kênh khác
     if(cur==='player'){
       if(playKind==='movie'){
         if(document.getElementById('err').classList.contains('on')){ if(altServer()>=0) tryServer(); return; }
+        if(ovOn('nextc')) return playNextNow();
+        if(ovOn('skipi')) return skipIntro();
         if(!document.getElementById('ctrl').classList.contains('on')) return showCtrl('ppp');
         showCtrl(focusEl&&focusEl.id); var pv=focusEl&&focusEl.dataset.pv;
         if(pv==='prev') switchEp(-1); else if(pv==='next') switchEp(1); else if(pv==='pp') toast('⏯ Dừng / phát');
@@ -940,14 +1126,23 @@ Bấm ▲ ▼ để chuyển kênh khác
     if(focusEl.hasAttribute('data-weather')){ focusEl.classList.toggle('on'); wxOn=focusEl.classList.contains('on'); tick(); return; }
     if(focusEl.hasAttribute('data-mbrowse')) return openBrowseDlg();
     if(focusEl.hasAttribute('data-mretry')){ adultIdsLoaded=false; return loadMovies(); }
+    if(d.bk==='adv'){ document.getElementById('mdlg').classList.remove('on'); return openSearchDlg(true); }
     if(d.bk!==undefined) return pickBrowse(+d.bk);
+    if(d.fo!==undefined) return sfChosen(+d.fo);
+    if(d.sf) return sfPick(d.sf);
+    if(d.sh!==undefined){ if(d.sh==='clr'){ sHist=[]; saveSHist(); return openSearchDlg(false); } document.getElementById('sin').value=sHist[+d.sh]; return sfSubmit(); }
+    if(d.sact==='go') return sfSubmit();
+    if(d.sact==='mic') return voiceSearch();
+    if(focusEl.hasAttribute('data-dfav')&&curMovie){ var added=libToggleFav(curMovie); updFav(); return toast(added?'Đã lưu vào Danh sách của tôi':'Đã bỏ khỏi Danh sách của tôi'); }
+    if(d.sact==='close') return closeSearchDlg();
+    if(d.sact==='clear'){ var sk=document.getElementById('sin').value.trim(); SF={k:sk,type:-1,cat:null,country:null,year:null,lang:-1,sort:0}; sfRefresh(); return setFocus(document.querySelector('#msdlg [data-sf="type"]')); }
     if(d.bi!==undefined) return openBrowse(+d.bi);
     if(focusEl.hasAttribute('data-resume')&&curDet) return playEpisode(resumeSrv,resumeIdx);
     if(focusEl.hasAttribute('data-restart')&&curDet){ var s0=curDet.servers[curSrv]; delete HIST.pos[ek(curMovie.id,s0.n,s0.eps[0].n)]; saveHist(); return playEpisode(curSrv,0); }
     if(d.plm){ return plManageDo(d.plm); }
     if(focusEl.hasAttribute('data-plsw')) return openPlDlg();
     if(d.pl!==undefined){ if(d.pl==='add') return addPl(); var pi=+d.pl; if(pi===plActive) return closePlDlg(); return usePl(pi); }
-    if(focusEl.hasAttribute('data-msearch')) return doSearch();
+    if(focusEl.hasAttribute('data-msearch')) return openSearchDlg(false);
     if(focusEl.classList.contains('pst')){ var pr=mrows[+d.r]; if(pr) openDetail(pr.items[+d.m]); return; }
     if(d.srv!==undefined){ selectServer(+d.srv); return; }
     if(d.play!==undefined && curDet){ return playEpisode(curSrv,+d.play); }
@@ -964,9 +1159,11 @@ Bấm ▲ ▼ để chuyển kênh khác
       if(d.yt==='exit') back(true); }
   }
   function back(force){
+    if(cur==='player' && pm && ovOn('nextc')){ cancelNext(); return; }
     if(cur==='yt' && !force){ var dl=document.getElementById('dlg'); if(dl.classList.contains('on')){ dl.classList.remove('on'); focusEl=null; } return; }
     if(cur==='player' && document.getElementById('ctrl').classList.contains('on')){ document.getElementById('ctrl').classList.remove('on'); return; }
     if(cur==='movies' && document.getElementById('mdlg').classList.contains('on')){ closeMDlg(); return; }
+    if(cur==='movies' && document.getElementById('msdlg').classList.contains('on')){ closeSearchDlg(); return; }
     if(cur==='player' && playKind==='movie' && pm) savePm();
     if(cur==='web' && pm){ history.pop(); go('mdet',false); return; }
     if(cur==='iptv' && document.getElementById('pldlg').classList.contains('on')){ closePlDlg(); return; }
@@ -983,6 +1180,12 @@ Bấm ▲ ▼ để chuyển kênh khác
     var k=e.key;
     if(cur==='saver'){ e.preventDefault(); clearInterval(driftT); clearInterval(wpT); back(); idleReset(); return; }
     idleReset();
+    // Đang gõ ô tìm phim: chỉ giữ ▲ ▼ (rời ô) và Enter (tìm), còn lại để gõ chữ
+    var ae=document.activeElement;
+    if(ae&&ae.id==='sin'&&k!=='Escape'){ if(k==='Enter'){ e.preventDefault(); return sfSubmit(); }
+      if(k==='ArrowDown'||k==='ArrowUp'){ e.preventDefault(); return move(k==='ArrowDown'?'D':'U'); }
+      // Con trỏ ở cuối chữ: ▶ sang nút micro (như Android)
+      if(k==='ArrowRight'&&ae.selectionStart===ae.value.length&&document.querySelector('#msdlg .mic')){ e.preventDefault(); return setFocus(document.querySelector('#msdlg .mic')); } return; }
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','Escape',' '].indexOf(k)<0 && !/^[lLeEmM]$/.test(k)) return;
     e.preventDefault();
     if(cur==='yt' && document.getElementById('blk').classList.contains('on')) return;
@@ -992,6 +1195,8 @@ Bấm ▲ ▼ để chuyển kênh khác
       if(k==='e'||k==='E'){ if(document.getElementById('err').classList.contains('on')) document.getElementById('err').classList.remove('on'); else showMovieError(); return; }
       // Phim: ▲ ▼ chỉ mở thanh điều khiển (không nhảy tập khi bấm nhầm)
       if((k==='ArrowUp'||k==='ArrowDown') && !document.getElementById('ctrl').classList.contains('on')) return showCtrl('pnext');
+      // Chỉ có ở bản xem thử: ▶ tua 5 phút để tới nhanh cuối tập
+      if(k==='ArrowRight' && !document.getElementById('ctrl').classList.contains('on') && pm && pm.t0){ pm.off=(pm.off||0)+300; toast('⏩ Tua 5 phút (chỉ có ở bản xem thử)'); return; }
       if(document.getElementById('ctrl').classList.contains('on')) showCtrl(focusEl&&focusEl.id);
     }
     if(cur==='player' && playKind!=='movie' && !document.getElementById('ctrl').classList.contains('on')){
@@ -999,6 +1204,9 @@ Bấm ▲ ▼ để chuyển kênh khác
       if(k==='e'||k==='E') return document.getElementById('err').classList.toggle('on');
     }
     if((k==='m'||k==='M') && cur==='yt') return openYtMenu();
+    // Giữ OK (phím L) trên poster: thêm / bỏ khỏi Danh sách của tôi
+    if((k==='l'||k==='L') && focusEl && focusEl.classList.contains('pst')){ var lr=mrows[+focusEl.dataset.r], lm=lr&&lr.items[+focusEl.dataset.m];
+      if(lm){ var la=libToggleFav(lm); toast(la?'Đã lưu “'+lm.t+'” vào Danh sách của tôi':'Đã bỏ “'+lm.t+'” khỏi Danh sách của tôi'); refreshLocal(); } return; }
     if((k==='l'||k==='L') && focusEl && focusEl.dataset.pl!==undefined && focusEl.dataset.pl!=='add') return plManage(+focusEl.dataset.pl);
     if((k==='l'||k==='L') && focusEl && focusEl.dataset.ch!==undefined){ var i=+focusEl.dataset.ch; if(favs[i]) delete favs[i]; else favs[i]=1;
       toast(favs[i]?'Đã thêm vào Yêu thích':'Đã bỏ khỏi Yêu thích'); groups[0][1]=Object.keys(favs).length; renderGroups(); renderGrid(); setFocus(document.querySelector('.ch[data-ch="'+i+'"]')||document.querySelector('.grp[data-g="'+sel+'"]')); return; }
