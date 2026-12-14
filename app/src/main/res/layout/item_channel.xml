@@ -1,12 +1,34 @@
+<!--
+  Hàng kênh kiểu Prime Video: logo trong khung tối, tên kênh, chương trình đang phát + thanh tiến độ,
+  chương trình kế tiếp. Không có lịch phát sóng thì chỉ hiện tên (tối đa 2 dòng).
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="76dp" android:layout_margin="5dp"
-    android:background="@drawable/row_bg" android:focusable="true" android:clickable="true"
-    android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp">
-    <ImageView android:id="@+id/logo" android:layout_width="72dp" android:layout_height="48dp"
-        android:background="@drawable/logo_bg" android:padding="4dp" android:scaleType="fitCenter" />
-    <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-        android:layout_marginStart="14dp" android:duplicateParentState="true" android:ellipsize="end" android:maxLines="2"
-        android:textColor="@color/card_fg" android:textSize="14sp" />
-    <TextView android:id="@+id/fav" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="8dp" android:text="★" android:textColor="@color/accent" android:textSize="16sp" android:visibility="gone" />
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="84dp" android:layout_margin="5dp"
+    android:background="@drawable/pv_row_bg" android:focusable="true" android:clickable="true"
+    android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+    <FrameLayout android:layout_width="104dp" android:layout_height="58dp" android:background="@drawable/pv_logo_bg">
+        <ImageView android:id="@+id/logo" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:padding="6dp" android:scaleType="fitCenter" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="14dp" android:duplicateParentState="true" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:duplicateParentState="true" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:duplicateParentState="true" android:ellipsize="end" android:maxLines="2"
+                android:textColor="@color/pv_btn_fg" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/fav" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:text="★" android:textColor="@color/pv_accent" android:textSize="15sp" android:visibility="gone" />
+        </LinearLayout>
+        <TextView android:id="@+id/now" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp" android:duplicateParentState="true" android:ellipsize="end" android:singleLine="true"
+            android:textColor="@color/pv_sub_fg" android:textSize="13sp" android:visibility="gone" />
+        <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginTop="6dp"
+            android:indeterminate="false" android:max="1000" android:maxHeight="3dp" android:minHeight="3dp"
+            android:progressDrawable="@drawable/pv_progress_bar" android:visibility="gone" />
+        <TextView android:id="@+id/next" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="5dp" android:duplicateParentState="true" android:ellipsize="end" android:singleLine="true"
+            android:textColor="@color/pv_sub_fg" android:textSize="12sp" android:visibility="gone" />
+    </LinearLayout>
 </LinearLayout>

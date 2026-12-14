@@ -22,6 +22,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : Activity() {
@@ -46,6 +48,18 @@ class PlayerActivity : Activity() {
     private var nextCancelled = false
     /** Handler riêng: switchChannel() xoá hết việc của [handler], không được xoá vòng kiểm tra này. */
     private val ticker = Handler(Looper.getMainLooper())
+    // IPTV: bảng danh sách kênh đè lên video
+    private lateinit var chPanel: View
+    private lateinit var chList: RecyclerView
+    private lateinit var chBtn: View
+    private val chAdapter = ChannelListAdapter()
+    /** Dùng cờ thay vì visibility: lúc đang chạy hiệu ứng đóng, bảng vẫn VISIBLE nhưng phím phải về trình phát. */
+    private var panelOpen = false
+    /** Chạm ra ngoài để đóng bảng: nuốt nốt cả cử chạm đó (không cho thành vuốt đổi kênh). */
+    private var swallowTouch = false
+    private val hidePanel = Runnable { closeChannels() }
+    private val isLive get() = !PlaySession.movie
+
     private val tick = object : Runnable {
         override fun run() { updateOverlays(); ticker.postDelayed(this, 500) }
     }
@@ -83,10 +97,28 @@ class PlayerActivity : Activity() {
         // Màn cảm ứng: chạm thẳng vào nút, không cần dòng hướng dẫn remote
         if (!isTv) findViewById<View>(R.id.next_hint).visibility = View.GONE
 
+        chPanel = findViewById(R.id.ch_panel)
+        chList = findViewById(R.id.ch_list)
+        chBtn = findViewById(R.id.ch_btn)
+        chList.layoutManager = LinearLayoutManager(this)
+        chList.adapter = chAdapter
+        findViewById<TextView>(R.id.ch_hint).text =
+            if (isTv) "▲ ▼ chọn kênh · OK để xem · ◀ hoặc Quay lại để đóng" else "Chạm vào kênh để xem · chạm ra ngoài để đóng"
+        chBtn.setOnClickListener { openChannels() }
+
         player = ExoPlayer.Builder(this).build()
         // Phim: thanh điều khiển có nút ⏮ ⏭ để đổi tập
         view.player = if (PlaySession.movie) EpisodePlayer(player) else player
-        error.setOnClickListener { altServer()?.let { tryServer(it) } }
+        // Màn cảm ứng, IPTV: nút "Danh sách kênh" hiện / ẩn cùng thanh điều khiển
+        if (!isTv && isLive && PlaySession.list.size > 1) {
+            view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+                chBtn.visibility = if (v == View.VISIBLE && !panelOpen) View.VISIBLE else View.GONE
+            })
+        }
+        error.setOnClickListener {
+            val alt = altServer()
+            if (alt != null) tryServer(alt) else if (isLive) openChannels()
+        }
         player.addListener(object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
                 if (!retried) {
@@ -96,7 +128,8 @@ class PlayerActivity : Activity() {
                     loader.set(false)
                     error.text = if (PlaySession.movie) movieError(e.errorCode)
                     else {
-                        val how = if (isTv) "Bấm ▲ ▼ để chuyển kênh khác" else "Vuốt lên / xuống để chuyển kênh khác"
+                        val how = if (isTv) "Bấm ▲ ▼ để chuyển kênh khác, hoặc OK để mở danh sách kênh"
+                        else "Vuốt lên / xuống để chuyển kênh khác,\nhoặc chạm vào đây để mở danh sách kênh"
                         "Kênh này hiện không xem được\nCó thể kênh đã ngừng phát hoặc mạng đang chậm.\n\n$how\n(mã lỗi ${e.errorCode})"
                     }
                     error.visibility = View.VISIBLE
@@ -127,12 +160,26 @@ class PlayerActivity : Activity() {
         play(PlaySession.index)
         if (PlaySession.list.size > 1) showOsd(osd.text.toString() + "\n" + when {
             PlaySession.movie -> "Đổi tập: nút ⏮ ⏭ trên thanh điều khiển"
-            isTv -> "▲ ▼ để chuyển kênh"
-            else -> "Vuốt lên / xuống để chuyển kênh"
+            isTv -> "▲ ▼ chuyển kênh  ·  OK mở danh sách kênh"
+            else -> "Vuốt lên / xuống để chuyển kênh  ·  chạm màn hình để mở danh sách"
         })
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (swallowTouch) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) swallowTouch = false
+            return true
+        }
+        if (panelOpen) {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                val r = android.graphics.Rect()
+                chPanel.getGlobalVisibleRect(r)
+                if (!r.contains(ev.rawX.toInt(), ev.rawY.toInt())) { closeChannels(); swallowTouch = true; return true }
+                bumpPanel()
+            }
+            // Đang mở bảng: vuốt là cuộn danh sách, không đổi kênh
+            return super.dispatchTouchEvent(ev)
+        }
         if (::gestures.isInitialized && gestures.onTouchEvent(ev)) return true
         return super.dispatchTouchEvent(ev)
     }
@@ -169,6 +216,7 @@ class PlayerActivity : Activity() {
             return
         }
         start(ch, ch.url, idx, list.size)
+        if (panelOpen) chAdapter.notifyDataSetChanged()
     }
 
     /** Phát [url] (link thật) cho kênh/tập [ch]; vị trí xem tiếp vẫn nhớ theo ch.url. */
@@ -195,7 +243,17 @@ class PlayerActivity : Activity() {
         if (PlaySession.movie) WatchHistory.position(ch.url).takeIf { it > 0 }?.let { player.seekTo(it) }
         player.prepare()
         player.playWhenReady = true
-        showOsd("${idx + 1}/$total   ${ch.name}")
+        showOsd(osdText(idx, total, ch))
+    }
+
+    /** Dòng chữ khi chuyển kênh / tập; kênh IPTV có lịch thì thêm chương trình đang phát và kế tiếp. */
+    private fun osdText(idx: Int, total: Int, ch: Channel): String {
+        val head = "${idx + 1}/$total   ${ch.name}"
+        if (PlaySession.movie) return head
+        val now = Epg.now(ch) ?: return head
+        val next = Epg.next(ch)
+        return head + "\nĐang phát  ${Epg.hhmm(now.start)}–${Epg.hhmm(now.stop)}  ${now.title}" +
+            (next?.let { "\nTiếp theo  ${Epg.hhmm(it.start)}  ${it.title}" } ?: "")
     }
 
     /** Ghi lại vị trí đang xem của tập hiện tại (chỉ với phim). */
@@ -350,11 +408,110 @@ class PlayerActivity : Activity() {
         }
     }
 
-    private fun switchChannel(delta: Int) {
+    private fun switchChannel(delta: Int) = switchTo(PlaySession.index + delta)
+
+    private fun switchTo(i: Int) {
         savePosition()
         retried = false
         handler.removeCallbacksAndMessages(null)
-        play(PlaySession.index + delta)
+        play(i)
+    }
+
+    // ---------- IPTV: bảng danh sách kênh ----------
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun openChannels() {
+        if (!isLive || PlaySession.list.size < 2) return
+        view.hideController()
+        chBtn.visibility = View.GONE
+        osd.visibility = View.GONE
+        findViewById<TextView>(R.id.ch_title).text =
+            PlaySession.listName.ifBlank { "Danh sách kênh" } + "  ·  ${PlaySession.list.size} kênh"
+        chAdapter.notifyDataSetChanged()
+        if (!panelOpen) {
+            panelOpen = true
+            chPanel.animate().cancel()
+            chPanel.visibility = View.VISIBLE
+            chPanel.translationX = -resources.getDimension(R.dimen.ch_panel_w)
+            chPanel.alpha = 0f
+            chPanel.animate().translationX(0f).alpha(1f).setDuration(220).setInterpolator(Ui.focusEase).start()
+        }
+        val i = PlaySession.index
+        (chList.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(i, dp(110))
+        focusRow(i, 0)
+        bumpPanel()
+    }
+
+    /** Chọn sẵn kênh đang xem (đợi danh sách vẽ xong). */
+    private fun focusRow(i: Int, tries: Int) {
+        chList.post {
+            if (!panelOpen) return@post
+            val v = chList.findViewHolderForAdapterPosition(i)?.itemView
+            if (v != null) { if (isTv) v.requestFocus() } else if (tries < 5) focusRow(i, tries + 1)
+        }
+    }
+
+    /** Không bấm gì 15 giây thì tự đóng bảng. */
+    private fun bumpPanel() {
+        chPanel.removeCallbacks(hidePanel)
+        chPanel.postDelayed(hidePanel, 15_000)
+    }
+
+    private fun closeChannels() {
+        chPanel.removeCallbacks(hidePanel)
+        if (!panelOpen) return
+        panelOpen = false
+        chPanel.animate().cancel()
+        chPanel.animate().translationX(-resources.getDimension(R.dimen.ch_panel_w)).alpha(0f).setDuration(160)
+            .withEndAction { if (!panelOpen) chPanel.visibility = View.GONE }.start()
+        currentFocus?.clearFocus()
+    }
+
+    private inner class ChannelListAdapter : RecyclerView.Adapter<ChannelListAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val num: TextView = v.findViewById(R.id.num)
+            val logo: android.widget.ImageView = v.findViewById(R.id.logo)
+            val name: TextView = v.findViewById(R.id.name)
+            val live: View = v.findViewById(R.id.live)
+            val now: TextView = v.findViewById(R.id.now)
+            val progress: android.widget.ProgressBar = v.findViewById(R.id.progress)
+        }
+
+        override fun onCreateViewHolder(p: android.view.ViewGroup, t: Int): VH {
+            val v = android.view.LayoutInflater.from(p.context).inflate(R.layout.item_channel_mini, p, false)
+            v.setOnFocusChangeListener { _, has -> if (has) bumpPanel() }
+            return VH(v)
+        }
+
+        override fun getItemCount() = if (isLive) PlaySession.list.size else 0
+
+        override fun onBindViewHolder(h: VH, pos: Int) {
+            val ch = PlaySession.list[pos]
+            val playing = pos == PlaySession.index
+            h.num.text = (pos + 1).toString()
+            h.name.text = ch.name
+            h.itemView.isActivated = playing
+            h.live.visibility = if (playing) View.VISIBLE else View.GONE
+            ImageLoader.load(h.logo, ch.logo)
+            val now = Epg.now(ch)
+            h.name.maxLines = if (now == null) 2 else 1
+            if (now == null) {
+                h.now.visibility = View.GONE
+                h.progress.visibility = View.GONE
+            } else {
+                h.now.text = "${Epg.hhmm(now.start)}  ${now.title}"
+                h.now.visibility = View.VISIBLE
+                h.progress.progress = Epg.progress(now)
+                h.progress.visibility = View.VISIBLE
+            }
+            h.itemView.setOnClickListener {
+                val p = h.bindingAdapterPosition
+                if (p == RecyclerView.NO_POSITION) return@setOnClickListener
+                closeChannels()
+                if (p != PlaySession.index) switchTo(p)
+            }
+        }
     }
 
     private fun showOsd(text: String) {
@@ -365,6 +522,19 @@ class PlayerActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        // Bảng danh sách kênh đang mở: ▲ ▼ OK do danh sách xử lý; ▶ / Quay lại để đóng
+        if (panelOpen) {
+            if (e.action == KeyEvent.ACTION_DOWN) {
+                bumpPanel()
+                when (e.keyCode) {
+                    KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DPAD_RIGHT -> { closeChannels(); return true }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> return true
+                }
+                // Chưa ô nào được chọn (danh sách chưa kịp vẽ): bấm phím nào cũng chọn kênh đang xem trước
+                if (currentFocus == null || chPanel.findFocus() == null) { focusRow(PlaySession.index, 0); return true }
+            }
+            return super.dispatchKeyEvent(e)
+        }
         if (e.action == KeyEvent.ACTION_DOWN) {
             val controls = view.isControllerFullyVisible
             val ok = e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER
@@ -386,11 +556,18 @@ class PlayerActivity : Activity() {
                     else switchChannel(if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
                     return true
                 }
+                // IPTV: ◀ mở danh sách kênh
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (!controls && isLive && PlaySession.list.size > 1) { openChannels(); return true }
+                KeyEvent.KEYCODE_INFO -> { showOsd(osdText(PlaySession.index, PlaySession.list.size, PlaySession.list[PlaySession.index])); return true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (error.visibility == View.VISIBLE) {
                     altServer()?.let { tryServer(it); return true }
+                    if (isLive && PlaySession.list.size > 1) { openChannels(); return true }
+                } else if (!controls && isLive && PlaySession.list.size > 1) {
+                    // IPTV: OK mở danh sách kênh (kênh trực tiếp không cần tua)
+                    openChannels(); return true
                 } else if (!controls) {
                     view.showController()
-                    showOsd("${PlaySession.index + 1}/${PlaySession.list.size}   ${PlaySession.list[PlaySession.index].name}")
+                    showOsd(osdText(PlaySession.index, PlaySession.list.size, PlaySession.list[PlaySession.index]))
                     return true
                 }
             }

@@ -2,6 +2,19 @@
 <resources>
     <!-- Lề hai bên mục Phim: tivi rộng, điện thoại hẹp -->
     <dimen name="movie_gutter">48dp</dimen>
-    <dimen name="movie_hero_height">196dp</dimen>
     <dimen name="movie_row_pad">42dp</dimen>
+    <!-- Banner lớn (ảnh nền) và phần chữ + nút đè lên nó -->
+    <dimen name="pv_hero_img">400dp</dimen>
+    <dimen name="pv_hero_text">256dp</dimen>
+    <dimen name="pv_hero_title">34sp</dimen>
+    <!-- Thẻ phim ngang 16:9 -->
+    <dimen name="pv_card_w">196dp</dimen>
+    <dimen name="pv_card_h">110dp</dimen>
+    <!-- Trang chi tiết: chiều cao tối thiểu phần chữ (đè lên ảnh) -->
+    <dimen name="pv_detail_top">330dp</dimen>
+    <!-- Thẻ tập phim -->
+    <dimen name="pv_ep_w">168dp</dimen>
+    <dimen name="pv_ep_h">94dp</dimen>
+    <!-- Bảng danh sách kênh đè lên video -->
+    <dimen name="ch_panel_w">440dp</dimen>
 </resources>

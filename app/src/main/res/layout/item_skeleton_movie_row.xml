@@ -1,0 +1,16 @@
+<!-- Khung chờ một hàng phim: tiêu đề + 6 thẻ ngang -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:paddingTop="24dp">
+    <View android:id="@+id/bar" android:layout_width="140dp" android:layout_height="16dp"
+        android:layout_marginStart="@dimen/movie_gutter" android:background="@drawable/pv_skel" />
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:layout_marginTop="14dp" android:paddingStart="@dimen/movie_row_pad">
+        <View android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h" android:layout_marginStart="7dp" android:layout_marginEnd="7dp" android:background="@drawable/pv_skel" />
+        <View android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h" android:layout_marginStart="7dp" android:layout_marginEnd="7dp" android:background="@drawable/pv_skel" />
+        <View android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h" android:layout_marginStart="7dp" android:layout_marginEnd="7dp" android:background="@drawable/pv_skel" />
+        <View android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h" android:layout_marginStart="7dp" android:layout_marginEnd="7dp" android:background="@drawable/pv_skel" />
+        <View android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h" android:layout_marginStart="7dp" android:layout_marginEnd="7dp" android:background="@drawable/pv_skel" />
+        <View android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h" android:layout_marginStart="7dp" android:layout_marginEnd="7dp" android:background="@drawable/pv_skel" />
+    </LinearLayout>
+</LinearLayout>

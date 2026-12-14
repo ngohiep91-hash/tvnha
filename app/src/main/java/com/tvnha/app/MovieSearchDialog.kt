@@ -30,10 +30,10 @@ class MovieSearchDialog(
     private var f = start
     private val d = a.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
-    private val theme = R.style.Theme_TVNha_Dialog
-    /** Chữ sáng, chuyển tối khi nút được chọn (nền sáng). */
+    private val theme = R.style.Theme_TVNha_Dialog_Prime
+    /** Chữ trắng, chuyển tối khi nút được chọn (nền trắng). */
     @Suppress("DEPRECATION")
-    private val fgColors = a.resources.getColorStateList(R.color.card_fg)
+    private val fgColors = a.resources.getColorStateList(R.color.pv_btn_fg)
 
     private lateinit var input: EditText
     private lateinit var note: TextView
@@ -46,6 +46,8 @@ class MovieSearchDialog(
             setPadding(dp(24), dp(8), dp(24), dp(4))
         }
         input = Ui.field(EditText(a)).apply {
+            setBackgroundResource(R.drawable.pv_field_bg)
+            setHintTextColor(0xFF6F8291.toInt())
             hint = "Tên phim — có dấu hay không dấu đều được"
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -58,7 +60,7 @@ class MovieSearchDialog(
         inputRow.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         if (voiceAvailable(a)) {
             val mic = FrameLayout(a).apply {
-                setBackgroundResource(R.drawable.round_btn_bg)
+                setBackgroundResource(R.drawable.pv_round_bg)
                 isFocusable = true
                 isClickable = true
                 contentDescription = "Tìm bằng giọng nói"
@@ -66,7 +68,7 @@ class MovieSearchDialog(
                 addView(ImageView(a).apply {
                     setImageResource(R.drawable.ic_mic)
                     @Suppress("DEPRECATION")
-                    imageTintList = a.resources.getColorStateList(R.color.card_fg)
+                    imageTintList = a.resources.getColorStateList(R.color.pv_btn_fg)
                     isDuplicateParentStateEnabled = true
                 }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
             }
@@ -113,7 +115,7 @@ class MovieSearchDialog(
         }
         note = TextView(a).apply {
             textSize = 12f
-            setTextColor(0xFF8A8A8E.toInt())
+            setTextColor(0xFF8197A4.toInt())
             setPadding(dp(4), dp(8), dp(4), 0)
         }
         box.addView(note)
@@ -183,7 +185,7 @@ class MovieSearchDialog(
     }
 
     private fun filterButton(id: String) = TextView(a).apply {
-        setBackgroundResource(R.drawable.chip_bg)
+        setBackgroundResource(R.drawable.pv_chip_bg)
         setTextColor(fgColors)
         textSize = 14f
         isSingleLine = true
@@ -245,13 +247,13 @@ class MovieSearchDialog(
     private fun label(t: String) = TextView(a).apply {
         text = t
         textSize = 13f
-        setTextColor(0xFF8A8A8E.toInt())
+        setTextColor(0xFF8197A4.toInt())
         setPadding(dp(4), dp(16), 0, dp(4))
     }
 
     private fun chip(t: String, click: () -> Unit) = TextView(a).apply {
         text = t
-        setBackgroundResource(R.drawable.chip_bg)
+        setBackgroundResource(R.drawable.pv_chip_bg)
         setTextColor(fgColors)
         textSize = 14f
         isSingleLine = true

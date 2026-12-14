@@ -1,0 +1,13 @@
+<!-- Ô cuối mỗi hàng ở Trang chủ: mở cả hàng thành lưới -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/pv_card_w" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+    android:clickable="true" android:focusable="true" android:orientation="vertical" android:contentDescription="Xem tất cả">
+    <LinearLayout android:layout_width="@dimen/pv_card_w" android:layout_height="@dimen/pv_card_h"
+        android:background="@drawable/pv_card_bg" android:duplicateParentState="true" android:foreground="@drawable/pv_card_focus"
+        android:gravity="center" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="›" android:textColor="#FFFFFF" android:textSize="30sp" android:includeFontPadding="false" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="Xem tất cả" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,34 @@
+<!-- Hàng kênh trong bảng danh sách kênh đè lên video (đang xem kênh) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="62dp" android:layout_marginBottom="4dp"
+    android:background="@drawable/pv_row_bg" android:clickable="true" android:focusable="true"
+    android:gravity="center_vertical" android:orientation="horizontal"
+    android:paddingStart="8dp" android:paddingEnd="12dp" android:paddingTop="7dp" android:paddingBottom="7dp">
+    <TextView android:id="@+id/num" android:layout_width="32dp" android:layout_height="wrap_content"
+        android:duplicateParentState="true" android:gravity="end" android:textColor="@color/pv_sub_fg" android:textSize="13sp" />
+    <FrameLayout android:layout_width="72dp" android:layout_height="40dp" android:layout_marginStart="10dp" android:background="@drawable/pv_logo_bg">
+        <ImageView android:id="@+id/logo" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:padding="4dp" android:scaleType="fitCenter" />
+    </FrameLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="12dp" android:duplicateParentState="true" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:duplicateParentState="true" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:duplicateParentState="true" android:ellipsize="end" android:maxLines="2"
+                android:textColor="@color/pv_btn_fg" android:textSize="14sp" android:textStyle="bold" />
+            <!-- Nhãn "ĐANG XEM" trên kênh đang phát -->
+            <TextView android:id="@+id/live" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="8dp" android:background="@drawable/pv_live_badge"
+                android:paddingStart="5dp" android:paddingEnd="5dp" android:paddingTop="1dp" android:paddingBottom="1dp"
+                android:text="ĐANG XEM" android:textColor="#FFFFFF" android:textSize="9sp" android:textStyle="bold" android:visibility="gone" />
+        </LinearLayout>
+        <TextView android:id="@+id/now" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="2dp" android:duplicateParentState="true" android:ellipsize="end" android:singleLine="true"
+            android:textColor="@color/pv_sub_fg" android:textSize="12sp" android:visibility="gone" />
+        <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="2dp" android:layout_marginTop="5dp"
+            android:indeterminate="false" android:max="1000" android:maxHeight="2dp" android:minHeight="2dp"
+            android:progressDrawable="@drawable/pv_progress_bar" android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>

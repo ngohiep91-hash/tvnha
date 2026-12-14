@@ -57,12 +57,15 @@ object WatchHistory {
         sp.edit().putString("l|$movieId", "$server|$index").apply()
     }
 
-    /** Giữ dung lượng nhỏ: quá nhiều mục thì xoá bớt vị trí xem (giữ tập đã xem + tập gần nhất). */
+    /**
+     * Giữ dung lượng nhỏ: quá nhiều mục thì xoá dấu "đã xem" + thời lượng (hai loại tăng mãi theo số tập),
+     * giữ vị trí đang xem dở và tập gần nhất của từng phim.
+     */
     private fun trim() {
         val all = sp.all
         if (all.size < MAX_ENTRIES) return
         val e = sp.edit()
-        all.keys.filter { !it.startsWith("w|") && !it.startsWith("l|") }.forEach { e.remove(it) }
+        all.keys.filter { it.startsWith("w|") || it.startsWith("d|") }.forEach { e.remove(it) }
         e.apply()
     }
 }

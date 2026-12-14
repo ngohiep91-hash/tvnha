@@ -10,12 +10,13 @@ import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 /**
- * Trang chi tiết phim: ảnh nền, poster, thông tin, nút Xem tiếp / Xem từ đầu, chọn nguồn, danh sách tập.
- * Tập đã xem có dấu ✓; tập đang xem dở được viền sáng.
+ * Trang chi tiết phim kiểu Prime Video: ảnh lớn, thông tin, nút Xem tiếp / Xem từ đầu / Danh sách của tôi,
+ * chọn nguồn, hàng tập (thẻ ngang) và hàng Phim tương tự.
+ * Tập đã xem có dấu ✓; tập đang xem dở có thanh tiến độ xanh.
  */
 class MovieDetailActivity : Activity() {
     private var detail: MovieDetail? = null
@@ -26,17 +27,20 @@ class MovieDetailActivity : Activity() {
     private var resumeIndex = 0
     private lateinit var episodesRv: RecyclerView
     private lateinit var serversBox: LinearLayout
+    private lateinit var relatedRv: RecyclerView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_movie_detail)
         episodesRv = findViewById(R.id.episodes)
         serversBox = findViewById(R.id.servers)
-        val widthDp = resources.configuration.screenWidthDp
-        episodesRv.layoutManager = GridLayoutManager(this, if (Device.isPortrait(this)) (widthDp / 84).coerceIn(3, 6) else 5)
-        findViewById<View>(R.id.poster).parent.let { (it as View).apply { outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true } }
+        relatedRv = findViewById(R.id.related)
+        for (list in listOf(episodesRv, relatedRv)) {
+            list.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            list.itemAnimator = null
+        }
 
-        val src = MovieSession.source ?: MovieSources.current()
+        val src = CatalogSource
         val id = intent.getStringExtra("id")
         if (id == null) { finish(); return }
         movieId = id
@@ -68,7 +72,8 @@ class MovieDetailActivity : Activity() {
         findViewById<TextView>(R.id.meta).text = d.meta.joinToString("  ·  ")
         findViewById<TextView>(R.id.desc).text = d.description
         ImageLoader.load(findViewById(R.id.poster), m.poster, 360, m.posterFallback)
-        ImageLoader.load(findViewById(R.id.backdrop), m.backdrop ?: m.poster, 640, m.backdropFallback)
+        ImageLoader.load(findViewById(R.id.backdrop), m.backdrop ?: m.poster, 960, m.backdropFallback)
+        loadRelated(d)
 
         // Lưu vào / bỏ khỏi Danh sách của tôi
         val fav = findViewById<TextView>(R.id.btn_fav)
@@ -109,6 +114,11 @@ class MovieDetailActivity : Activity() {
         }
         updateResume()
         selectServer(resumeServer)
+        // Bấm "Xem ngay" trên banner trang Phim: phát luôn (chỉ một lần, quay lại thì ở trang chi tiết)
+        if (intent.getBooleanExtra("play", false)) {
+            intent.removeExtra("play")
+            playAt(resumeServer, resumeIndex)
+        }
     }
 
     override fun onResume() {
@@ -162,13 +172,30 @@ class MovieDetailActivity : Activity() {
         val eps = d.servers[i].episodes
         val multi = eps.size > 1
         val label = findViewById<TextView>(R.id.ep_label)
-        label.text = "Danh sách tập (${eps.size})"
+        label.text = "Tập phim · ${eps.size} tập"
         label.visibility = if (multi) View.VISIBLE else View.GONE
         episodesRv.visibility = if (multi) View.VISIBLE else View.GONE
         if (multi) {
             episodesRv.adapter = EpisodeAdapter(eps)
             // Cuộn tới tập đang xem dở
             if (i == resumeServer && resumeIndex > 0) episodesRv.scrollToPosition(resumeIndex)
+        }
+    }
+
+    /** Hàng "Phim tương tự": phim cùng thể loại đầu tiên, bỏ chính phim này. */
+    private fun loadRelated(d: MovieDetail) {
+        val (key, name) = d.related ?: return
+        val src = CatalogSource
+        val self = d.movie.tmdbKey
+        Bg.run({ src.page(key, 1) }) { r ->
+            if (isFinishing) return@run
+            val list = r.getOrNull().orEmpty()
+                .filter { it.id != movieId && (self == null || it.tmdbKey != self) }
+                .take(24)
+            if (list.isEmpty()) return@run
+            findViewById<TextView>(R.id.related_label).apply { text = "Phim tương tự · $name"; visibility = View.VISIBLE }
+            relatedRv.visibility = View.VISIBLE
+            relatedRv.adapter = RelatedAdapter(list)
         }
     }
 
@@ -201,22 +228,95 @@ class MovieDetailActivity : Activity() {
         startActivity(Intent(this, if (web) EmbedPlayerActivity::class.java else PlayerActivity::class.java))
     }
 
-    private inner class EpisodeAdapter(val eps: List<Episode>) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
-        inner class VH(v: View) : RecyclerView.ViewHolder(v)
+    /** Phóng to + chữ sáng khi chọn, giống thẻ phim ở trang Phim. */
+    private fun cardFocus(v: View, frame: View, label: TextView?) {
+        v.setOnFocusChangeListener { view, has ->
+            if (has) Ui.unclip(view)
+            val s = if (has) 1.08f else 1f
+            view.pivotY = frame.height / 2f
+            view.animate().scaleX(s).scaleY(s).setDuration(Ui.FOCUS_MS).setInterpolator(Ui.focusEase).start()
+            label?.setTextColor(if (has) 0xFFFFFFFF.toInt() else 0xFF8197A4.toInt())
+        }
+    }
 
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) =
-            VH(LayoutInflater.from(p.context).inflate(R.layout.item_episode, p, false))
+    private inner class EpisodeAdapter(val eps: List<Episode>) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val frame: View = v.findViewById(R.id.frame)
+            val image: ImageView = v.findViewById(R.id.image)
+            val name: TextView = v.findViewById(R.id.name)
+            val sub: TextView = v.findViewById(R.id.sub)
+            val check: View = v.findViewById(R.id.check)
+            val progress: View = v.findViewById(R.id.progress)
+            val fill: View = v.findViewById(R.id.progress_fill)
+        }
+
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
+            val vh = VH(LayoutInflater.from(p.context).inflate(R.layout.item_episode_card, p, false))
+            vh.frame.apply { outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true }
+            cardFocus(vh.itemView, vh.frame, vh.sub)
+            return vh
+        }
 
         override fun getItemCount() = eps.size
 
         override fun onBindViewHolder(h: VH, pos: Int) {
-            val tv = h.itemView as TextView
-            val watched = WatchHistory.isWatched(eps[pos].url)
-            tv.text = if (watched) "✓ ${eps[pos].name}" else eps[pos].name
-            tv.alpha = if (watched) 0.55f else 1f
-            // Viền sáng: tập nút "Xem tiếp" sẽ mở
-            tv.isSelected = server == resumeServer && pos == resumeIndex && WatchHistory.last(movieId) != null
+            val ep = eps[pos]
+            val m = detail?.movie
+            ImageLoader.load(h.image, m?.backdrop ?: m?.poster, 400, m?.backdropFallback)
+            h.name.text = ep.name
+            val watched = WatchHistory.isWatched(ep.url)
+            val at = WatchHistory.position(ep.url)
+            val dur = WatchHistory.duration(ep.url)
+            // Tập nút "Xem tiếp" sẽ mở
+            val next = server == resumeServer && pos == resumeIndex && WatchHistory.last(movieId) != null
+            h.check.visibility = if (watched) View.VISIBLE else View.GONE
+            h.image.alpha = if (watched) 0.3f else 0.45f
+            val frac = if (at > 0 && dur > 0) (at.toFloat() / dur).coerceIn(0f, 1f) else 0f
+            h.progress.visibility = if (frac > 0.01f && !watched) View.VISIBLE else View.GONE
+            if (frac > 0f) h.fill.layoutParams = h.fill.layoutParams.apply {
+                width = (h.frame.layoutParams.width * frac).toInt().coerceAtLeast(1)
+            }
+            h.sub.text = when {
+                at > 0 && dur > at && !watched -> "Còn ${((dur - at) / 60_000).coerceAtLeast(1)} phút"
+                next -> "Xem tiếp"
+                watched -> "Đã xem"
+                else -> ""
+            }
+            h.sub.setTextColor(if (h.itemView.isFocused) 0xFFFFFFFF.toInt() else 0xFF8197A4.toInt())
             h.itemView.setOnClickListener { playAt(server, h.bindingAdapterPosition) }
+        }
+    }
+
+    /** Hàng Phim tương tự: bấm vào mở trang chi tiết của phim đó. */
+    private inner class RelatedAdapter(val items: List<Movie>) : RecyclerView.Adapter<RelatedAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val frame: View = v.findViewById(R.id.frame)
+            val poster: ImageView = v.findViewById(R.id.poster)
+            val badge: TextView = v.findViewById(R.id.badge)
+            val title: TextView = v.findViewById(R.id.title)
+            val meta: TextView = v.findViewById(R.id.meta)
+        }
+
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
+            val vh = VH(LayoutInflater.from(p.context).inflate(R.layout.item_movie_card, p, false))
+            vh.frame.apply { outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true }
+            cardFocus(vh.itemView, vh.frame, vh.title)
+            vh.meta.visibility = View.GONE
+            return vh
+        }
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(h: VH, pos: Int) {
+            val m = items[pos]
+            h.title.text = m.title
+            h.title.setTextColor(if (h.itemView.isFocused) 0xFFFFFFFF.toInt() else 0xFF8197A4.toInt())
+            h.badge.text = m.badge.orEmpty()
+            h.badge.visibility = if (m.badge.isNullOrBlank()) View.GONE else View.VISIBLE
+            ImageLoader.load(h.poster, m.backdrop ?: m.poster, 400, m.backdropFallback ?: m.posterFallback)
+            h.itemView.setOnClickListener {
+                startActivity(Intent(this@MovieDetailActivity, MovieDetailActivity::class.java).putExtra("id", m.id))
+            }
         }
     }
 }

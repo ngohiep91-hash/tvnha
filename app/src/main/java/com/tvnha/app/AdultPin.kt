@@ -13,6 +13,11 @@ import java.security.MessageDigest
  * Chỉ lưu bản băm của PIN. Quên PIN: xoá dữ liệu app (Cài đặt Android → Ứng dụng → TV Nhà → Xoá dữ liệu).
  */
 object AdultPin {
+    private const val MAX_FAILS = 5
+    private const val LOCK_MS = 5 * 60 * 1000L
+    /** Số lần sai liên tiếp (chỉ trong bộ nhớ; lần khoá thì lưu lại trong Prefs). */
+    private var fails = 0
+
     private fun hash(pin: String): String =
         MessageDigest.getInstance("SHA-256").digest("tvnha-pin:$pin".toByteArray())
             .joinToString("") { "%02x".format(it) }
@@ -59,13 +64,24 @@ object AdultPin {
                 .show()
             return
         }
+        val wait = Prefs.adultPinLockUntil - System.currentTimeMillis()
+        if (wait > 0) {
+            toast(a, "Nhập sai nhiều lần. Thử lại sau ${(wait + 59_999) / 60_000} phút")
+            done(false)
+            return
+        }
         val p = field(a, "Mã PIN (4 số)")
         AlertDialog.Builder(a, R.style.Theme_TVNha_Dialog)
             .setTitle("Nhập mã PIN")
             .setMessage("Nhập mã PIN để tắt \"Ẩn phim 18+\".")
             .setView(box(a, p))
             .setPositiveButton("Tắt") { _, _ ->
-                if (hash(p.text.toString()) == saved) done(true) else { toast(a, "Sai mã PIN"); done(false) }
+                if (hash(p.text.toString()) == saved) { fails = 0; done(true) }
+                else {
+                    // Chặn đoán thử 10.000 mã: sai 5 lần liền thì khoá 5 phút
+                    if (++fails >= MAX_FAILS) { fails = 0; Prefs.adultPinLockUntil = System.currentTimeMillis() + LOCK_MS }
+                    toast(a, "Sai mã PIN"); done(false)
+                }
             }
             .setNegativeButton("Huỷ") { _, _ -> done(false) }
             .setOnCancelListener { done(false) }

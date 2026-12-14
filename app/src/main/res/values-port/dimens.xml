@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="movie_gutter">20dp</dimen>
-    <!-- Điện thoại: không có banner, chỉ còn tiêu đề + nút -->
-    <dimen name="movie_hero_height">92dp</dimen>
     <dimen name="movie_row_pad">14dp</dimen>
+    <dimen name="pv_hero_img">340dp</dimen>
+    <dimen name="pv_hero_text">280dp</dimen>
+    <dimen name="pv_hero_title">26sp</dimen>
+    <dimen name="pv_card_w">168dp</dimen>
+    <dimen name="pv_card_h">94dp</dimen>
+    <dimen name="pv_detail_top">300dp</dimen>
+    <dimen name="pv_ep_w">140dp</dimen>
+    <dimen name="pv_ep_h">79dp</dimen>
 </resources>

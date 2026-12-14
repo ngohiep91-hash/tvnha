@@ -1,0 +1,5 @@
+<!-- Nền hộp thoại mục Phim: khối xanh than bo tròn -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="16dp" android:insetRight="16dp" android:insetTop="16dp" android:insetBottom="16dp">
+    <shape><solid android:color="@color/pv_surface" /><corners android:radius="16dp" /></shape>
+</inset>

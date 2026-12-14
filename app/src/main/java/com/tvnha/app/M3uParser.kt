@@ -7,6 +7,8 @@ data class Channel(
     val group: String,
     val referer: String?,
     val userAgent: String?,
+    /** Mã kênh trong lịch phát sóng (tvg-id), nếu có. */
+    val tvgId: String? = null,
 )
 
 /** Đọc playlist M3U/M3U8 chuẩn (EXTINF, EXTVLCOPT, header kiểu "url|Referer=..."). */
@@ -20,6 +22,7 @@ object M3uParser {
         var group = ""
         var ref: String? = null
         var ua: String? = null
+        var tvgId: String? = null
 
         for (raw in text.lineSequence()) {
             val line = raw.trim()
@@ -33,6 +36,7 @@ object M3uParser {
                     group = attrs["group-title"].orEmpty().trim()
                     ref = attrs["http-referrer"] ?: attrs["http-referer"]
                     ua = attrs["http-user-agent"]
+                    tvgId = attrs["tvg-id"]?.trim()?.takeIf { it.isNotEmpty() }
                 }
                 line.startsWith("#EXTVLCOPT", ignoreCase = true) -> {
                     val kv = line.substringAfter(':')
@@ -57,12 +61,25 @@ object M3uParser {
                             if (k == "user-agent") ua = v
                         }
                     }
-                    out.add(Channel(n, url, logo, group, ref?.ifBlank { null }, ua?.ifBlank { null }))
+                    out.add(Channel(n, url, logo, group, ref?.ifBlank { null }, ua?.ifBlank { null }, tvgId))
                     name = null
                 }
             }
         }
         return out
+    }
+
+    /** Link lịch phát sóng (XMLTV) ghi ở dòng đầu: #EXTM3U url-tvg="…" hoặc x-tvg-url="…". */
+    fun epgUrl(text: String): String? {
+        for (raw in text.lineSequence().take(20)) {
+            val line = raw.trim()
+            if (!line.startsWith("#EXTM3U", ignoreCase = true)) continue
+            val attrs = attrRe.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+            val u = (attrs["url-tvg"] ?: attrs["x-tvg-url"])?.split(',')?.map { it.trim() }
+                ?.firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
+            if (u != null) return u
+        }
+        return null
     }
 
     private fun firstCommaOutsideQuotes(s: String): Int {

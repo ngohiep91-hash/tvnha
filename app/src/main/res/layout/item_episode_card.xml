@@ -1,0 +1,25 @@
+<!-- Thẻ tập phim: ảnh phim mờ + tên tập, dấu ✓ khi đã xem, thanh xanh khi đang xem dở -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/pv_ep_w" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+    android:clickable="true" android:focusable="true" android:orientation="vertical">
+    <FrameLayout android:id="@+id/frame" android:layout_width="@dimen/pv_ep_w" android:layout_height="@dimen/pv_ep_h"
+        android:background="@drawable/pv_card_bg" android:duplicateParentState="true" android:foreground="@drawable/pv_card_focus">
+        <ImageView android:id="@+id/image" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:alpha="0.45" android:scaleType="centerCrop" />
+        <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start" android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:layout_marginBottom="10dp"
+            android:ellipsize="end" android:maxLines="2" android:shadowColor="#CC000000" android:shadowRadius="6"
+            android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/check" android:layout_width="22dp" android:layout_height="22dp"
+            android:layout_gravity="top|end" android:layout_margin="6dp" android:background="@drawable/pv_check_bg"
+            android:gravity="center" android:text="✓" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:visibility="gone" />
+        <FrameLayout android:id="@+id/progress" android:layout_width="match_parent" android:layout_height="4dp"
+            android:layout_gravity="bottom" android:background="@drawable/pv_progress_track" android:visibility="gone">
+            <View android:id="@+id/progress_fill" android:layout_width="0dp" android:layout_height="match_parent"
+                android:background="@drawable/pv_progress_fill" />
+        </FrameLayout>
+    </FrameLayout>
+    <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:ellipsize="end" android:singleLine="true"
+        android:textColor="@color/pv_fg2" android:textSize="12sp" />
+</LinearLayout>

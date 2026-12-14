@@ -1,0 +1,6 @@
+<!-- Hàng kênh: trắng khi chọn, viền xanh khi là kênh đang xem -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true"><shape><solid android:color="#FFFFFF" /><corners android:radius="8dp" /></shape></item>
+    <item android:state_activated="true"><shape><solid android:color="#22313E" /><stroke android:width="2dp" android:color="@color/pv_accent" /><corners android:radius="8dp" /></shape></item>
+    <item><shape><solid android:color="@color/pv_surface" /><corners android:radius="8dp" /></shape></item>
+</selector>
