@@ -1,0 +1,6 @@
+<!-- Nút lọc / nguồn phát: trắng khi chọn, viền xanh khi đang bật -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true"><shape><solid android:color="#FFFFFF" /><corners android:radius="6dp" /></shape></item>
+    <item android:state_selected="true"><shape><solid android:color="#1A00A8E1" /><stroke android:width="2dp" android:color="@color/pv_accent" /><corners android:radius="6dp" /></shape></item>
+    <item><shape><solid android:color="#1FFFFFFF" /><corners android:radius="6dp" /></shape></item>
+</selector>

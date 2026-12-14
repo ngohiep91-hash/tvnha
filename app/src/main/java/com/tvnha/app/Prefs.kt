@@ -41,28 +41,34 @@ object Prefs {
 
     data class PlaylistEntry(val name: String, val url: String)
 
+    /** Bản đã đọc của [playlists] (được gọi nhiều lần mỗi màn hình, khỏi đọc lại JSON). */
+    private var playlistsCache: List<PlaylistEntry>? = null
+
     /** Các danh sách kênh IPTV người dùng đã thêm. */
     var playlists: List<PlaylistEntry>
-        get() {
-            val raw = sp.getString("playlists", null)
-            if (raw == null) {
-                // Chuyển dữ liệu từ bản cũ (chỉ 1 link)
-                val old = playlistUrl
-                return if (old.isBlank()) emptyList() else listOf(PlaylistEntry("Danh sách của tôi", old))
-            }
-            return try {
-                val arr = org.json.JSONArray(raw)
-                (0 until arr.length()).map { i ->
-                    val o = arr.getJSONObject(i)
-                    PlaylistEntry(o.optString("name"), o.optString("url"))
-                }.filter { it.url.isNotBlank() }
-            } catch (_: Exception) { emptyList() }
-        }
+        get() = playlistsCache ?: readPlaylists().also { playlistsCache = it }
         set(v) {
+            playlistsCache = v.toList()
             val arr = org.json.JSONArray()
             v.forEach { arr.put(org.json.JSONObject().put("name", it.name).put("url", it.url)) }
             sp.edit().putString("playlists", arr.toString()).apply()
         }
+
+    private fun readPlaylists(): List<PlaylistEntry> {
+        val raw = sp.getString("playlists", null)
+        if (raw == null) {
+            // Chuyển dữ liệu từ bản cũ (chỉ 1 link)
+            val old = playlistUrl
+            return if (old.isBlank()) emptyList() else listOf(PlaylistEntry("Danh sách của tôi", old))
+        }
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                PlaylistEntry(o.optString("name"), o.optString("url"))
+            }.filter { it.url.isNotBlank() }
+        } catch (_: Exception) { emptyList() }
+    }
 
     var activePlaylist: Int
         get() = sp.getInt("active_playlist", 0)
@@ -122,6 +128,11 @@ object Prefs {
     var adultPinHash: String
         get() = sp.getString("adult_pin", "")!!
         set(v) = sp.edit().putString("adult_pin", v).apply()
+
+    /** Nhập sai PIN nhiều lần: khoá tới thời điểm này (ms). */
+    var adultPinLockUntil: Long
+        get() = sp.getLong("adult_pin_lock", 0L)
+        set(v) = sp.edit().putLong("adult_pin_lock", v).apply()
 
     /** Mã TMDB của phim 18+ đã biết (danh sách KKPhim + phim tự phát hiện). */
     var adultTmdb: Set<String>

@@ -24,6 +24,8 @@ object PlaySession {
     var movieTitle: String = ""
     var servers: List<EpisodeServer> = emptyList()
     var server = 0
+    /** Kênh IPTV: tên nhóm kênh đang xem (tiêu đề bảng danh sách kênh trong trình phát). */
+    var listName: String = ""
 
     /** Phát phim theo nguồn [i], bắt đầu ở tập [index]. */
     fun useServer(i: Int, index: Int) {
@@ -46,7 +48,7 @@ class IptvActivity : Activity() {
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { idle.reset(); return super.dispatchKeyEvent(event) }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { idle.reset(); return super.dispatchTouchEvent(ev) }
-    override fun onPause() { super.onPause(); idle.stop() }
+    override fun onPause() { super.onPause(); idle.stop(); handler.removeCallbacks(epgTick) }
 
     private class Group(val name: String, val items: List<Channel>)
 
@@ -64,6 +66,18 @@ class IptvActivity : Activity() {
     private var loadedUrl: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private var isTv = true
+    /** Vừa mở trình phát từ màn này: lúc quay lại thì chọn đúng kênh đã xem (có thể đã đổi trong lúc xem). */
+    private var fromPlayer = false
+
+    /** Mỗi 30 giây cập nhật chương trình đang phát + thanh tiến độ trên các hàng kênh. */
+    private val epgTick = object : Runnable {
+        override fun run() {
+            refreshEpg()
+            handler.postDelayed(this, 30_000)
+        }
+    }
+
+    private companion object { const val EPG = "epg" }
 
     private val groupAdapter = GroupAdapter()
     private val channelAdapter = ChannelAdapter()
@@ -99,9 +113,28 @@ class IptvActivity : Activity() {
     override fun onResume() {
         super.onResume()
         idle.start()
-        updateSwitchButton()
         if (loadedUrl != Prefs.activeEntry?.url || PlaylistRepo.isStale()) load(force = false)
-        else channelAdapter.notifyDataSetChanged()
+        else {
+            channelAdapter.notifyDataSetChanged()
+            if (fromPlayer) focusPlayed()
+        }
+        fromPlayer = false
+        handler.removeCallbacks(epgTick)
+        handler.postDelayed(epgTick, 30_000)
+    }
+
+    /** Quay lại từ trình phát: cuộn tới và chọn kênh vừa xem (nếu vẫn trong nhóm đang mở). */
+    private fun focusPlayed() {
+        val list = current()
+        val ch = PlaySession.list.getOrNull(PlaySession.index) ?: return
+        val i = list.indexOfFirst { it.url == ch.url }.takeIf { it >= 0 } ?: return
+        channelsRv.scrollToPosition(i)
+        channelsRv.post { channelsRv.findViewHolderForAdapterPosition(i)?.itemView?.requestFocus() }
+    }
+
+    /** Chỉ vẽ lại phần lịch phát sóng (không làm mất ô đang chọn). */
+    private fun refreshEpg() {
+        if (Epg.has() && channelsRv.adapter === channelAdapter) channelAdapter.notifyItemRangeChanged(0, channelAdapter.itemCount, EPG)
     }
 
     private fun load(force: Boolean) {
@@ -134,6 +167,8 @@ class IptvActivity : Activity() {
             }
             buildGroups()
             if (force) Ui.toast(this, "Đã cập nhật danh sách kênh")
+            // Lịch phát sóng: hiện bản đã lưu ngay, tải bản mới ở nền
+            Epg.load(this, r.epgUrl, all) { if (!isFinishing) refreshEpg() }
         }
     }
 
@@ -184,17 +219,12 @@ class IptvActivity : Activity() {
         channelsRv.scrollToPosition(0)
     }
 
-    /** Nút danh sách kênh luôn hiện: vừa để đổi danh sách, vừa để thêm link mới. */
-    private fun updateSwitchButton() {
-        findViewById<View>(R.id.btn_switch).visibility = View.VISIBLE
-    }
-
     /** Chọn danh sách kênh; dòng cuối để thêm link IPTV mới. */
     private fun choosePlaylist() {
         val lists = Prefs.playlists
         val current = lists.indexOf(Prefs.activeEntry)
         val items = lists.map { it.name } + "＋  Thêm link IPTV mới…"
-        val dlg = android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
+        val dlg = android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog_Prime)
             .setTitle(if (isTv) "Danh sách kênh  ·  giữ OK để sửa / xoá" else "Danh sách kênh  ·  giữ để sửa / xoá")
             .setSingleChoiceItems(items.toTypedArray(), current) { d, which ->
                 d.dismiss()
@@ -283,6 +313,9 @@ class IptvActivity : Activity() {
             val logo: ImageView = v.findViewById(R.id.logo)
             val name: TextView = v.findViewById(R.id.name)
             val fav: TextView = v.findViewById(R.id.fav)
+            val now: TextView = v.findViewById(R.id.now)
+            val next: TextView = v.findViewById(R.id.next)
+            val progress: android.widget.ProgressBar = v.findViewById(R.id.progress)
         }
 
         override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
@@ -293,9 +326,37 @@ class IptvActivity : Activity() {
 
         override fun getItemCount() = current().size
 
+        override fun onBindViewHolder(h: VH, pos: Int, payloads: MutableList<Any>) {
+            if (payloads.isNotEmpty() && payloads.all { it == EPG }) bindEpg(h, current().getOrNull(pos) ?: return)
+            else onBindViewHolder(h, pos)
+        }
+
+        /** Chương trình đang phát (tên · còn bao lâu), thanh tiến độ và chương trình kế tiếp. */
+        private fun bindEpg(h: VH, ch: Channel) {
+            val t = System.currentTimeMillis()
+            val now = Epg.now(ch, t)
+            val next = Epg.next(ch, t)
+            h.name.maxLines = if (now == null) 2 else 1
+            if (now == null) {
+                h.now.visibility = View.GONE
+                h.progress.visibility = View.GONE
+            } else {
+                h.now.text = "${now.title}  ·  ${Epg.left(now, t)}"
+                h.now.visibility = View.VISIBLE
+                h.progress.progress = Epg.progress(now, t)
+                h.progress.visibility = View.VISIBLE
+            }
+            if (next == null) h.next.visibility = View.GONE
+            else {
+                h.next.text = "Tiếp theo ${Epg.hhmm(next.start)}  ·  ${next.title}"
+                h.next.visibility = View.VISIBLE
+            }
+        }
+
         override fun onBindViewHolder(h: VH, pos: Int) {
             val ch = current()[pos]
             h.name.text = ch.name
+            bindEpg(h, ch)
             val fav = ch.url in Prefs.favorites
             if (isTv) {
                 h.fav.visibility = if (fav) View.VISIBLE else View.GONE
@@ -303,7 +364,7 @@ class IptvActivity : Activity() {
                 // Màn cảm ứng: luôn có nút ☆/★ để lưu Yêu thích
                 h.fav.visibility = View.VISIBLE
                 h.fav.text = if (fav) "★" else "☆"
-                h.fav.setTextColor(if (fav) 0xFFFF3B30.toInt() else 0xFF8A8A8E.toInt())
+                h.fav.setTextColor(if (fav) 0xFF00A8E1.toInt() else 0xFF8197A4.toInt())
                 h.fav.textSize = 22f
                 val pad = (10 * resources.displayMetrics.density).toInt()
                 h.fav.setPadding(pad, pad, pad, pad)
@@ -314,6 +375,8 @@ class IptvActivity : Activity() {
                 PlaySession.list = current()
                 PlaySession.index = h.bindingAdapterPosition
                 PlaySession.movie = false
+                PlaySession.listName = groups.getOrNull(selected)?.name.orEmpty()
+                fromPlayer = true
                 startActivity(Intent(this@IptvActivity, PlayerActivity::class.java))
             }
             h.itemView.setOnLongClickListener {

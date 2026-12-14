@@ -1,0 +1,54 @@
+<!-- Phần đầu danh sách: thanh menu + banner (Trang chủ) hoặc tiêu đề mục (lưới phim). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:clipToPadding="false" android:paddingStart="@dimen/movie_row_pad" android:paddingEnd="@dimen/movie_row_pad"
+        android:paddingTop="18dp" android:paddingBottom="6dp" android:scrollbars="none">
+        <LinearLayout android:id="@+id/nav" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:gravity="center_vertical" android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- Banner: chữ + nút đặt sát đáy, ảnh nằm phía sau (activity_movies) -->
+    <LinearLayout android:id="@+id/hero" android:layout_width="match_parent" android:layout_height="@dimen/pv_hero_text"
+        android:gravity="bottom" android:orientation="vertical"
+        android:paddingStart="@dimen/movie_gutter" android:paddingEnd="@dimen/movie_gutter" android:paddingBottom="8dp">
+        <TextView android:id="@+id/hero_kicker" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/pv_accent" android:textSize="13sp" android:textStyle="bold" />
+        <TextView android:id="@+id/hero_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:maxWidth="560dp" android:ellipsize="end" android:maxLines="2"
+            android:textColor="#FFFFFF" android:textSize="@dimen/pv_hero_title" android:textStyle="bold"
+            android:lineSpacingExtra="-2dp" android:shadowColor="#99000000" android:shadowRadius="8" />
+        <TextView android:id="@+id/hero_meta" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="6dp" android:textColor="#D6E0E6" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/hero_desc" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:maxWidth="520dp" android:ellipsize="end" android:maxLines="1"
+            android:textColor="@color/pv_fg2" android:textSize="14sp" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/btn_play" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:background="@drawable/pv_btn_bg" android:clickable="true" android:focusable="true" android:gravity="center"
+                android:paddingStart="22dp" android:paddingEnd="24dp" android:text="▶  Xem ngay"
+                android:textColor="@color/pv_btn_fg" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/btn_info" android:layout_width="wrap_content" android:layout_height="44dp"
+                android:layout_marginStart="10dp" android:background="@drawable/pv_btn_bg" android:clickable="true" android:focusable="true"
+                android:gravity="center" android:paddingStart="20dp" android:paddingEnd="20dp" android:text="Chi tiết"
+                android:textColor="@color/pv_btn_fg" android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:id="@+id/btn_fav" android:layout_width="44dp" android:layout_height="44dp"
+                android:layout_marginStart="10dp" android:background="@drawable/pv_round_bg" android:clickable="true" android:focusable="true"
+                android:contentDescription="Danh sách của tôi" android:gravity="center" android:text="＋"
+                android:textColor="@color/pv_btn_fg" android:textSize="20sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/dots" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" android:orientation="horizontal" />
+    </LinearLayout>
+
+    <!-- Lưới phim (một mục menu / kết quả tìm): tiêu đề lớn thay cho banner -->
+    <TextView android:id="@+id/page_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginEnd="@dimen/movie_gutter" android:layout_marginTop="18dp"
+        android:ellipsize="end" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold"
+        android:visibility="gone" />
+    <TextView android:id="@+id/page_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginTop="4dp" android:layout_marginBottom="10dp"
+        android:textColor="@color/pv_fg2" android:textSize="14sp" android:visibility="gone" />
+</LinearLayout>

@@ -1,0 +1,5 @@
+<!-- Ảnh banner tan dần sang trái (chỗ đặt chữ) và xuống dưới (chỗ các hàng phim đè lên) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape><gradient android:angle="0" android:startColor="#FF0F171E" android:centerColor="#B30F171E" android:centerX="0.35" android:endColor="#000F171E" /></shape></item>
+    <item><shape><gradient android:angle="90" android:startColor="#FF0F171E" android:centerColor="#800F171E" android:centerY="0.3" android:endColor="#000F171E" /></shape></item>
+</layer-list>

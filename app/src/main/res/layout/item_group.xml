@@ -1,12 +1,13 @@
+<!-- Nhóm kênh (cột trái): chữ xám, nhóm đang mở nền mờ, đang chọn nền trắng -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="2dp"
-    android:background="@drawable/group_bg" android:focusable="true" android:clickable="true"
-    android:orientation="horizontal" android:paddingStart="14dp" android:paddingEnd="14dp"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp"
+    android:background="@drawable/pv_tab_bg" android:focusable="true" android:clickable="true"
+    android:orientation="horizontal" android:paddingStart="18dp" android:paddingEnd="18dp"
     android:paddingTop="11dp" android:paddingBottom="11dp">
     <TextView android:id="@+id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
         android:duplicateParentState="true" android:ellipsize="end" android:singleLine="true"
-        android:textColor="@color/card_fg" android:textSize="15sp" />
+        android:textColor="@color/pv_tab_fg" android:textSize="15sp" android:textStyle="bold" />
     <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginStart="8dp" android:duplicateParentState="true"
-        android:textColor="@color/card_sub" android:textSize="13sp" />
+        android:textColor="@color/pv_tab_fg" android:textSize="13sp" />
 </LinearLayout>

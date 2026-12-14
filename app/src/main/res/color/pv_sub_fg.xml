@@ -1,0 +1,5 @@
+<!-- Dòng phụ trên hàng kênh: xám xanh, chuyển xám đậm khi hàng được chọn (nền trắng) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true" android:color="#4E5D68" />
+    <item android:color="#8197A4" />
+</selector>

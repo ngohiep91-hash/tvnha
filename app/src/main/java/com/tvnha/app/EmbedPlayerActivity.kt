@@ -31,6 +31,8 @@ class EmbedPlayerActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var osd: TextView
     private val handler = Handler(Looper.getMainLooper())
+    /** Mã bí mật chỉ trang của app biết: đối tượng TVNha lộ ra cả iframe bên ngoài, iframe không đọc được mã này. */
+    private val token = java.util.UUID.randomUUID().toString()
     private val hideOsd = Runnable { osd.visibility = View.GONE }
     private var isTv = true
     private var customView: View? = null
@@ -124,14 +126,14 @@ class EmbedPlayerActivity : Activity() {
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style></head>
 <body><iframe id="f" src="$safe" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
 <script>
-var t=0,r=0;
+var t=0,r=0,k='$token';
 function send(c,v){var f=document.getElementById('f');if(f&&f.contentWindow)f.contentWindow.postMessage({source:'bingeapi_player_command',command:c,value:v},'*');}
 function seekBy(s){t=Math.max(0,t+s);send('seek',t);}
 window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bingeapi_player')return;
- if(!r&&(d.event==='time'||d.event==='play'||d.event==='playing')){r=1;TVNha.ready();}
+ if(!r&&(d.event==='time'||d.event==='play'||d.event==='playing')){r=1;TVNha.ready(k);}
  if(d.event==='time'||d.event==='seek')t=Number(d.info)||t;
- else if(d.event==='ended')TVNha.ended();
- else if(d.event==='error')TVNha.error(String(d.info||''));});
+ else if(d.event==='ended')TVNha.ended(k);
+ else if(d.event==='error')TVNha.error(k,String(d.info||''));});
 </script></body></html>"""
     }
 
@@ -152,19 +154,22 @@ window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bi
     private inner class Bridge {
         // Được gọi từ luồng của WebView -> chuyển về luồng giao diện
         @JavascriptInterface
-        fun ready() {
+        fun ready(k: String) {
+            if (k != token) return
             handler.post { if (!isFinishing) loader.set(false) }
         }
 
         @JavascriptInterface
-        fun ended() {
+        fun ended(k: String) {
+            if (k != token) return
             handler.post {
                 if (!isFinishing && PlaySession.index < PlaySession.list.size - 1) switchEpisode(1)
             }
         }
 
         @JavascriptInterface
-        fun error(msg: String) {
+        fun error(k: String, msg: String) {
+            if (k != token) return
             handler.post {
                 if (!isFinishing) {
                     loader.set(false)

@@ -13,7 +13,13 @@ object ImageLoader {
     private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
-    private val failed = HashSet<String>()
+    /** Link tải lỗi -> lúc lỗi; chỉ bỏ qua trong [RETRY_MS] (lỗi có thể do mạng chưa kết nối). */
+    private val failed = HashMap<String, Long>()
+    private const val RETRY_MS = 2 * 60 * 1000L
+    private fun isFailed(url: String) = synchronized(failed) {
+        failed[url]?.let { System.currentTimeMillis() - it < RETRY_MS } == true
+    }
+    private fun markFailed(url: String) = synchronized(failed) { failed[url] = System.currentTimeMillis() }
     private val exec = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
@@ -24,13 +30,13 @@ object ImageLoader {
         if (url.isNullOrBlank()) return
         val key = "$target|$url"
         cache.get(key)?.let { iv.setImageBitmap(it); iv.drawable?.alpha = 255; return }
-        if (synchronized(failed) { url in failed }) return
+        if (isFailed(url)) return
         exec.execute {
             // Poster đã bị lướt qua (ô đã gắn ảnh khác) thì bỏ, khỏi tải phí mạng
             if (iv.tag != url) return@execute
             val bmp = fetch(url, target) ?: fallback?.let { fetch(it, target) }
             if (bmp == null) {
-                synchronized(failed) { failed.add(url) }
+                markFailed(url)
                 return@execute
             }
             cache.put(key, bmp)
@@ -45,6 +51,24 @@ object ImageLoader {
                         start()
                     }
                 }
+            }
+        }
+    }
+
+    private val prefetching = HashSet<String>()
+
+    /** Tải sẵn ảnh vào bộ nhớ đệm (vd ảnh banner kế tiếp) để lúc hiện không phải chờ. */
+    fun prefetch(url: String?, target: Int, fallback: String? = null) {
+        if (url.isNullOrBlank()) return
+        val key = "$target|$url"
+        if (cache.get(key) != null || isFailed(url)) return
+        if (!synchronized(prefetching) { prefetching.add(key) }) return
+        exec.execute {
+            try {
+                val bmp = fetch(url, target) ?: fallback?.let { fetch(it, target) }
+                if (bmp == null) markFailed(url) else cache.put(key, bmp)
+            } finally {
+                synchronized(prefetching) { prefetching.remove(key) }
             }
         }
     }

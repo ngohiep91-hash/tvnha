@@ -14,7 +14,7 @@ data class WeatherNow(
 
 /**
  * Thời tiết theo vị trí của mạng (IP), không cần quyền vị trí:
- *  - Vị trí: ipwho.is (dự phòng ip-api.com)
+ *  - Vị trí: ipwho.is (dự phòng ipapi.co)
  *  - Thời tiết: Open-Meteo
  * Lưu tạm 30 phút để không gọi mạng liên tục.
  */
@@ -44,8 +44,9 @@ object WeatherRepo {
             val j = JSONObject(Http.getText("https://ipwho.is/?fields=success,city,latitude,longitude"))
             if (j.optBoolean("success")) return Loc(j.optString("city"), j.getDouble("latitude"), j.getDouble("longitude"))
         } catch (_: Exception) { }
-        val j = JSONObject(Http.getText("http://ip-api.com/json/?fields=status,city,lat,lon"))
-        return Loc(j.optString("city"), j.getDouble("lat"), j.getDouble("lon"))
+        // Dự phòng cũng qua https (ip-api.com bản miễn phí chỉ có http, lộ vị trí trên đường truyền)
+        val j = JSONObject(Http.getText("https://ipapi.co/json/"))
+        return Loc(j.optString("city"), j.getDouble("latitude"), j.getDouble("longitude"))
     }
 
     private fun fetch(): WeatherNow {

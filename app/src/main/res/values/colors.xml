@@ -10,4 +10,9 @@
     <!-- Hộp thoại -->
     <color name="dialog">#1C1C1E</color>
     <color name="dialog_sel">#3A3A3C</color>
+    <!-- Mục Phim kiểu Prime Video: nền xanh than, nhấn xanh dương -->
+    <color name="pv_bg">#0F171E</color>
+    <color name="pv_surface">#1B2530</color>
+    <color name="pv_fg2">#8197A4</color>
+    <color name="pv_accent">#00A8E1</color>
 </resources>

@@ -7,12 +7,13 @@ import java.io.File
 import java.util.concurrent.Executors
 
 object PlaylistRepo {
-    class Result(val channels: List<Channel>, val fromCache: Boolean, val error: String?)
+    class Result(val channels: List<Channel>, val fromCache: Boolean, val error: String?, val epgUrl: String? = null)
 
     private val exec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var memory: List<Channel>? = null
     @Volatile private var memoryUrl: String? = null
+    @Volatile private var memoryEpg: String? = null
     @Volatile private var memoryTime = 0L
     @Volatile private var memoryDay = ""
 
@@ -25,20 +26,22 @@ object PlaylistRepo {
 
     fun load(ctx: Context, url: String, force: Boolean, cb: (Result) -> Unit) {
         val mem = memory
-        if (!force && mem != null && memoryUrl == url && !isStale()) { cb(Result(mem, false, null)); return }
+        if (!force && mem != null && memoryUrl == url && !isStale()) { cb(Result(mem, false, null, memoryEpg)); return }
         val file = File(ctx.applicationContext.filesDir, "playlist_${url.hashCode().toUInt()}.m3u")
         exec.execute {
             val result = try {
                 val text = Http.getText(url)
                 file.writeText(text)
                 val list = M3uParser.parse(text)
-                memory = list; memoryUrl = url
+                val epg = M3uParser.epgUrl(text)
+                memory = list; memoryUrl = url; memoryEpg = epg
                 memoryTime = System.currentTimeMillis(); memoryDay = today()
-                Result(list, false, null)
+                Result(list, false, null, epg)
             } catch (e: Exception) {
                 val err = e.message ?: e.javaClass.simpleName
                 if (file.exists()) {
-                    Result(M3uParser.parse(file.readText()), true, err)
+                    val text = file.readText()
+                    Result(M3uParser.parse(text), true, err, M3uParser.epgUrl(text))
                 } else Result(emptyList(), false, err)
             }
             main.post { cb(result) }

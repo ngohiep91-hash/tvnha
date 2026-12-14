@@ -1,0 +1,4 @@
+<!-- Bảng danh sách kênh đè lên video: tối dần từ trái sang phải -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="0" android:startColor="#F50F171E" android:centerColor="#EB0F171E" android:endColor="#C80F171E" />
+</shape>

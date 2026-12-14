@@ -115,4 +115,58 @@
         <item name="android:textSize">16sp</item>
         <item name="android:focusable">true</item>
     </style>
+    <!-- Hộp thoại mục Phim (tìm kiếm, bộ lọc): cùng bảng màu kiểu Prime Video với trang Phim -->
+    <style name="Theme.TVNha.Dialog.Prime">
+        <item name="android:windowBackground">@drawable/pv_dialog_bg</item>
+        <item name="android:colorBackground">@color/pv_surface</item>
+        <item name="android:backgroundDimAmount">0.8</item>
+        <item name="android:colorAccent">@color/pv_accent</item>
+        <item name="android:colorControlActivated">@color/pv_accent</item>
+        <item name="android:textColorSecondary">@color/pv_fg2</item>
+        <item name="android:textColorHint">#6F8291</item>
+        <item name="android:listViewStyle">@style/PrimeDialogList</item>
+        <item name="android:buttonBarButtonStyle">@style/PrimeDialogButton</item>
+    </style>
+    <style name="PrimeDialogList" parent="DialogList">
+        <item name="android:listSelector">@drawable/pv_dialog_item_bg</item>
+    </style>
+    <style name="PrimeDialogButton" parent="DialogButton">
+        <item name="android:background">@drawable/pv_dialog_btn_bg</item>
+        <item name="android:textColor">@color/pv_btn_fg</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- Hàng trong trang chi tiết phim: tiêu đề + danh sách cuộn ngang -->
+    <style name="PvRowTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">@dimen/movie_gutter</item>
+        <item name="android:layout_marginEnd">@dimen/movie_gutter</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="PvRowList">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:paddingStart">@dimen/movie_row_pad</item>
+        <item name="android:paddingEnd">@dimen/movie_row_pad</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">4dp</item>
+    </style>
+    <!-- Nút chữ kiểu Prime: nền mờ, chọn vào thì trắng chữ tối -->
+    <style name="PvButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:background">@drawable/pv_btn_bg</item>
+        <item name="android:textColor">@color/pv_btn_fg</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
 </resources>

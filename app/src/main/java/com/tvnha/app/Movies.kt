@@ -27,7 +27,7 @@ data class Movie(
     val tmdbKey: String? = null,
 )
 
-/** [key] != null: hàng này tải thêm được bằng MovieSource.page(key, trang). */
+/** [key] != null: hàng này tải thêm được bằng CatalogSource.page(key, trang). */
 data class MovieRow(val title: String, val items: List<Movie>, val key: String? = null)
 
 enum class EpType {
@@ -55,22 +55,9 @@ data class MovieDetail(
     val description: String,
     val meta: List<String>,
     val servers: List<EpisodeServer>,
+    /** Hàng "Phim tương tự": (khoá hàng dùng với page(), tên thể loại); null = không rõ thể loại. */
+    val related: Pair<String, String>? = null,
 )
-
-/** Hợp đồng cho mọi nguồn phim. Các hàm chạy ở luồng nền, được phép chặn và ném lỗi. */
-interface MovieSource {
-    val id: String
-    val name: String
-    fun home(): List<MovieRow>
-    /** Trang tiếp theo của một hàng (trang đầu là 1). Trả rỗng = hết. */
-    fun page(key: String, page: Int): List<Movie>
-    fun search(query: String): List<Movie>
-    fun detail(id: String): MovieDetail
-    /** Danh sách để duyệt: thể loại hoặc quốc gia -> (khoá hàng dùng với page(), tên). */
-    fun browse(kind: BrowseKind): List<Pair<String, String>>
-    /** Tìm nâng cao (từ khoá + bộ lọc), có phân trang. null = nguồn này không lọc được như yêu cầu. */
-    fun searchPage(f: SearchFilter, page: Int): SearchPage?
-}
 
 enum class BrowseKind(val path: String, val label: String) { GENRE("the-loai", "Thể loại"), COUNTRY("quoc-gia", "Quốc gia") }
 
@@ -98,7 +85,7 @@ class SearchPage(val items: List<Movie>, val total: Int?)
 
 /**
  * Điều kiện tìm phim. Thể loại / quốc gia lưu dạng (slug, tên hiển thị).
- * [key] biến thành khoá hàng để tải thêm trang qua MovieSource.page().
+ * [key] biến thành khoá hàng để tải thêm trang qua CatalogSource.page().
  */
 data class SearchFilter(
     val keyword: String = "",
@@ -155,21 +142,15 @@ data class SearchFilter(
     }
 }
 
-object MovieSources {
-    /** Các nguồn có danh mục, theo thứ tự ưu tiên (thông tin phim lấy từ nguồn đầu tiên có phim). */
-    val all: List<OphimLikeSource> = listOf(KKPhimSource, VsmovSource)
-
-    /** Giao diện dùng kho gộp: trộn các nguồn, chọn nguồn phát ở trang chi tiết. */
-    fun current(): MovieSource = CatalogSource
-}
-
 // ============================================================
 //  Phần dùng chung cho các API kiểu "OPhim" (KKPhim, VSMOV):
 //  cùng dạng JSON cho phim, danh sách tập, thể loại, quốc gia.
+//  Các hàm chạy ở luồng nền, được phép chặn và ném lỗi.
 // ============================================================
 
-abstract class OphimLikeSource : MovieSource {
-    protected abstract val rows: List<Pair<String, String>>   // khoá hàng -> tiêu đề
+abstract class OphimLikeSource {
+    abstract val id: String
+    abstract val name: String
     protected abstract fun pageUrl(key: String, page: Int): String
     protected abstract fun searchUrl(q: String): String
     protected abstract fun detailUrl(slug: String): String
@@ -182,10 +163,6 @@ abstract class OphimLikeSource : MovieSource {
     protected open val landscapeField = "thumb_url"
     /** Cho nguồn đổi link ảnh sang bản nhỏ hơn (mặc định giữ nguyên). */
     protected open fun shrink(url: String?, portrait: Boolean): String? = url
-    /** Nguồn không tự gắn nhãn 18+ trong danh sách -> cần danh sách mã TMDB (xem AdultFilter). */
-    protected open val needsAdultIds = false
-
-    private val pool = Executors.newFixedThreadPool(3)
 
     protected fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
@@ -250,34 +227,14 @@ abstract class OphimLikeSource : MovieSource {
         }
     }
 
-    override fun page(key: String, page: Int) = parseList(JSONObject(Http.getText(pageUrl(key, page))))
-
-    override fun home(): List<MovieRow> {
-        if (needsAdultIds && Prefs.hideAdult) AdultFilter.refreshIfStale()
-        // Tải song song các hàng; hàng nào lỗi thì bỏ qua, lỗi hết mới báo.
-        val jobs = rows.map { (key, title) -> Triple(key, title, pool.submit(Callable { page(key, 1) })) }
-        var lastError: Throwable? = null
-        val out = jobs.mapNotNull { (key, title, f) ->
-            try {
-                val items = f.get(30, TimeUnit.SECONDS)
-                if (items.isEmpty()) null else MovieRow(title, items, key)
-            } catch (e: Exception) { lastError = e.cause ?: e; null }
-        }
-        if (out.isEmpty() && lastError != null) throw lastError!!
-        return out
-    }
-
-    override fun search(query: String): List<Movie> {
-        val q = query.trim()
-        if (q.isEmpty()) return emptyList()
-        return parseList(JSONObject(Http.getText(searchUrl(q))))
-    }
+    /** Trang tiếp theo của một hàng (trang đầu là 1). Trả rỗng = hết. */
+    fun page(key: String, page: Int) = parseList(JSONObject(Http.getText(pageUrl(key, page))))
 
     /**
      * Mặc định (nguồn không có bộ lọc): chỉ tìm theo từ khoá, lọc năm ngay trên máy.
      * Có bộ lọc khác -> null (bỏ qua nguồn này).
      */
-    override fun searchPage(f: SearchFilter, page: Int): SearchPage? {
+    open fun searchPage(f: SearchFilter, page: Int): SearchPage? {
         val q = f.keyword.trim()
         if (!f.basic || q.isEmpty()) return null
         val root = JSONObject(Http.getText(searchUrl(q) + "&page=$page"))
@@ -300,7 +257,8 @@ abstract class OphimLikeSource : MovieSource {
     private val topCountries = listOf("viet-nam", "han-quoc", "trung-quoc", "nhat-ban", "thai-lan", "au-my", "my", "anh",
         "dai-loan", "hong-kong", "an-do", "phap")
 
-    override fun browse(kind: BrowseKind): List<Pair<String, String>> {
+    /** Thể loại hoặc quốc gia -> (khoá hàng dùng với page(), tên). */
+    fun browse(kind: BrowseKind): List<Pair<String, String>> {
         val all = synchronized(browseCache) { browseCache[kind] } ?: run {
             val root = JSONObject(Http.getText(browseUrl(kind)))
             val arr = root.optJSONObject("data")?.optJSONArray("items") ?: root.optJSONArray("items")
@@ -366,16 +324,11 @@ abstract class OphimLikeSource : MovieSource {
 
     fun description(m: JSONObject) = stripHtml(m.str("content").orEmpty())
 
-    override fun detail(id: String): MovieDetail {
-        val r = raw(id) ?: throw IOException("Không tìm thấy phim")
-        if (Prefs.hideAdult && AdultFilter.isAdult(r.json)) {
-            AdultFilter.remember(r.json)   // lần sau ẩn luôn khỏi danh sách
-            throw HiddenAdultException()
-        }
-        val servers = ArrayList(r.servers)
-        // Thêm BingeAPI làm nguồn dự phòng nếu phim có mã TMDB
-        r.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes) }?.let { servers.add(it) }
-        return MovieDetail(r.movie, description(r.json), meta(r.json, r.movie), servers)
+    /** Thể loại đầu tiên của phim -> khoá hàng "the-loai/{slug}" để gợi ý phim tương tự. */
+    fun related(m: JSONObject): Pair<String, String>? {
+        val c = m.optJSONArray("category")?.optJSONObject(0) ?: return null
+        val slug = c.str("slug") ?: return null
+        return "the-loai/$slug" to (c.str("name") ?: slug)
     }
 
     /** "#Hà Nội (Vietsub)" -> "Vietsub"; "Vietsub\r\n   #1" -> "Vietsub #1". */
@@ -407,14 +360,6 @@ object KKPhimSource : OphimLikeSource() {
 
     private const val API = "https://phimapi.com"
     private const val CDN = "https://phimimg.com"
-
-    override val rows = listOf(
-        "danh-sach/phim-moi-cap-nhat" to "Mới cập nhật",
-        "danh-sach/phim-bo" to "Phim bộ",
-        "danh-sach/phim-le" to "Phim lẻ",
-        "danh-sach/hoat-hinh" to "Hoạt hình",
-        "danh-sach/tv-shows" to "TV Shows",
-    )
 
     // Khoá hàng dạng "danh-sach/phim-bo", "the-loai/hanh-dong", "quoc-gia/han-quoc"
     override fun pageUrl(key: String, page: Int) =
@@ -481,7 +426,6 @@ object VsmovSource : OphimLikeSource() {
 
     override val portraitField = "thumb_url"
     override val landscapeField = "poster_url"
-    override val needsAdultIds = true
 
     // Ảnh VSMOV lấy từ TMDB nhưng là bản gốc rất nặng (poster ~400 KB, ảnh nền 4K ~900 KB).
     // Tên file là mã ảnh TMDB (27 ký tự) -> lấy bản đã thu nhỏ từ CDN của TMDB (~60 KB).
@@ -491,14 +435,6 @@ object VsmovSource : OphimLikeSource() {
         val id = url?.let { tmdbName.find(it)?.groupValues?.get(1) } ?: return url
         return "https://image.tmdb.org/t/p/${if (portrait) "w342" else "w780"}/$id.jpg"
     }
-
-    override val rows = listOf(
-        "danh-sach/phim-moi-cap-nhat" to "Mới cập nhật",
-        "danh-sach/phim-chieu-rap" to "Phim chiếu rạp",
-        "danh-sach/phim-bo" to "Phim bộ",
-        "danh-sach/phim-le" to "Phim lẻ",
-        "the-loai/hoat-hinh" to "Hoạt hình",
-    )
 
     // Khoá hàng đã gồm đường dẫn ("danh-sach/phim-bo"), chỉ mã hoá phần tên
     override fun pageUrl(key: String, page: Int) =
@@ -660,12 +596,13 @@ object AdultFilter {
 //  người dùng chọn nguồn phát ("KKPhim · Vietsub", "VSMOV · Vietsub #1", "BingeAPI · phụ đề").
 // ============================================================
 
-object CatalogSource : MovieSource {
-    override val id = "all"
-    override val name = "Tất cả nguồn"
-
-    private val sources get() = MovieSources.all
+object CatalogSource {
+    /** Các nguồn theo thứ tự ưu tiên (thông tin phim lấy từ nguồn đầu tiên có phim). */
+    private val sources: List<OphimLikeSource> = listOf(KKPhimSource, VsmovSource)
+    /** Việc của từng nguồn (each). */
     private val pool = Executors.newFixedThreadPool(6)
+    /** Riêng cho các hàng Trang chủ: mỗi hàng lại chờ việc trong [pool], dùng chung sẽ kẹt hết luồng. */
+    private val rowPool = Executors.newFixedThreadPool(6)
 
     /**
      * Khoá hàng: "danh-sach/phim-bo" = cùng đường dẫn ở mọi nguồn;
@@ -711,20 +648,24 @@ object CatalogSource : MovieSource {
         return out
     }
 
-    override fun page(key: String, page: Int): List<Movie> =
+    /** Thanh menu: mọi hàng trừ "Mới cập nhật" (đã có ở Trang chủ). */
+    val sections get() = rows.drop(1)
+
+    /** Trang tiếp theo của một hàng (trang đầu là 1). Trả rỗng = hết. */
+    fun page(key: String, page: Int): List<Movie> =
         if (key.startsWith(SearchFilter.KEY)) searchPage(SearchFilter.parse(key), page).items
         else merge(each(paths(key).map { (src, path) -> { src.page(path, page) } }))
 
     /** Tìm ở mọi nguồn lọc được, trộn kết quả; tổng số chỉ chính xác khi có đúng một nguồn trả về. */
-    override fun searchPage(f: SearchFilter, page: Int): SearchPage {
+    fun searchPage(f: SearchFilter, page: Int): SearchPage {
         if (Prefs.hideAdult) AdultFilter.refreshIfStale()
         val res = each(sources.map { src -> { src.searchPage(f, page) } }).filterNotNull()
         return SearchPage(merge(res.map { it.items }), res.singleOrNull()?.total)
     }
 
-    override fun home(): List<MovieRow> {
+    fun home(): List<MovieRow> {
         if (Prefs.hideAdult) AdultFilter.refreshIfStale()
-        val jobs = rows.map { (key, title) -> Triple(key, title, pool.submit(Callable { page(key, 1) })) }
+        val jobs = rows.map { (key, title) -> Triple(key, title, rowPool.submit(Callable { page(key, 1) })) }
         var err: Throwable? = null
         val out = jobs.mapNotNull { (key, title, f) ->
             try { f.get(40, TimeUnit.SECONDS).takeIf { it.isNotEmpty() }?.let { MovieRow(title, it, key) } }
@@ -734,21 +675,7 @@ object CatalogSource : MovieSource {
         return out
     }
 
-    override fun search(query: String): List<Movie> {
-        if (query.isBlank()) return emptyList()
-        return merge(each(sources.map { src -> { src.search(query) } }))
-    }
-
-    /** Gộp thể loại / quốc gia của các nguồn theo đường dẫn (cùng slug thì là một). */
-    override fun browse(kind: BrowseKind): List<Pair<String, String>> {
-        val seen = LinkedHashMap<String, String>()
-        each(sources.map { src -> { src.browse(kind) } }).forEach { list -> list.forEach { (k, n) -> if (k !in seen) seen[k] = n } }
-        val all = seen.toList()
-        // Giữ thứ tự ưu tiên quốc gia của nguồn đầu; thể loại xếp theo tên
-        return if (kind == BrowseKind.GENRE) all.sortedBy { it.second } else all
-    }
-
-    override fun detail(id: String): MovieDetail {
+    fun detail(id: String): MovieDetail {
         // 1. Hỏi cùng slug ở mọi nguồn (song song)
         val found = each(sources.map { src -> { src to (try { src.raw(id) } catch (_: Exception) { null }) } })
             .toMap().toMutableMap()
@@ -770,6 +697,7 @@ object CatalogSource : MovieSource {
         primary.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes) }?.let { servers.add(it) }
         val desc = sources.firstNotNullOfOrNull { s -> found[s]?.let { s.description(it.json) }?.takeIf { it.isNotBlank() } }.orEmpty()
         val src0 = sources.first { found[it] === primary }
-        return MovieDetail(primary.movie, desc, src0.meta(primary.json, primary.movie), servers)
+        val related = sources.firstNotNullOfOrNull { s -> found[s]?.let { s.related(it.json) } }
+        return MovieDetail(primary.movie, desc, src0.meta(primary.json, primary.movie), servers, related)
     }
 }

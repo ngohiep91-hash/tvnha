@@ -44,4 +44,24 @@
         <TextView android:id="@+id/next_hint" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="8dp" android:text="OK: xem ngay  ·  Quay lại: huỷ" android:textColor="@color/fg2" android:textSize="12sp" />
     </LinearLayout>
+    <!-- IPTV (màn cảm ứng): nút mở danh sách kênh, hiện cùng thanh điều khiển -->
+    <TextView android:id="@+id/ch_btn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="top|end" android:layout_margin="20dp" android:background="@drawable/pv_btn_bg"
+        android:clickable="true" android:focusable="true"
+        android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+        android:text="☰  Danh sách kênh" android:textColor="@color/pv_btn_fg" android:textSize="15sp" android:textStyle="bold"
+        android:visibility="gone" />
+    <!-- IPTV: bảng danh sách kênh trượt ra từ bên trái, đè lên video (video vẫn chạy) -->
+    <LinearLayout android:id="@+id/ch_panel" android:layout_width="@dimen/ch_panel_w" android:layout_height="match_parent"
+        android:layout_gravity="start" android:background="@drawable/pv_panel_bg" android:orientation="vertical"
+        android:paddingStart="24dp" android:paddingEnd="20dp" android:paddingTop="26dp" android:visibility="gone">
+        <TextView android:id="@+id/ch_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:ellipsize="end" android:singleLine="true"
+            android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" />
+        <TextView android:id="@+id/ch_hint" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="4dp" android:layout_marginTop="2dp" android:textColor="@color/pv_fg2" android:textSize="12sp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/ch_list" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="14dp"
+            android:clipToPadding="false" android:paddingBottom="24dp" />
+    </LinearLayout>
 </FrameLayout>

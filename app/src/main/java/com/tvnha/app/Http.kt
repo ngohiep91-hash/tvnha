@@ -9,7 +9,7 @@ object Http {
 
     /** Mở kết nối, tự theo chuyển hướng kể cả http -> https. */
     /** [cache] = cho phép dùng bộ nhớ đệm trên đĩa (chỉ bật cho ảnh; JSON / playlist luôn lấy mới). */
-    private fun open(urlStr: String, cache: Boolean = false): HttpURLConnection {
+    private fun open(urlStr: String, cache: Boolean = false, gzip: Boolean = false): HttpURLConnection {
         var url = URL(urlStr)
         repeat(6) {
             val c = url.openConnection() as HttpURLConnection
@@ -18,6 +18,8 @@ object Http {
             c.connectTimeout = 15_000
             c.readTimeout = 20_000
             c.setRequestProperty("User-Agent", UA)
+            // Tự xin nén gzip thì Android không tự giải nén nữa -> stream() giải nén
+            if (gzip) c.setRequestProperty("Accept-Encoding", "gzip")
             val code = c.responseCode
             if (code in 300..399) {
                 val loc = c.getHeaderField("Location") ?: throw IOException("Chuyển hướng không hợp lệ")
@@ -42,5 +44,21 @@ object Http {
     fun getBytes(url: String): ByteArray {
         val c = open(url, cache = true)
         try { return c.inputStream.readBytes() } finally { c.disconnect() }
+    }
+
+    /**
+     * Đọc dần nội dung [url] (không giữ cả file trong bộ nhớ) — dùng cho file lớn như lịch phát sóng.
+     * Tự giải nén khi máy chủ gửi gzip hoặc file là .gz.
+     */
+    fun <T> stream(url: String, block: (java.io.InputStream) -> T): T {
+        val c = open(url, gzip = true)
+        try {
+            var input: java.io.InputStream = java.io.BufferedInputStream(c.inputStream, 64 * 1024)
+            input.mark(2)
+            val gz = input.read() == 0x1f && input.read() == 0x8b
+            input.reset()
+            if (gz || c.contentEncoding.equals("gzip", true)) input = java.util.zip.GZIPInputStream(input, 64 * 1024)
+            return input.use(block)
+        } finally { c.disconnect() }
     }
 }
