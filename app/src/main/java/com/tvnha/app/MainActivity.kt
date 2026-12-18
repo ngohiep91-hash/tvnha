@@ -25,6 +25,7 @@ class MainActivity : Activity() {
         // và chỉ tới khi đã mở YouTube lần đầu (lúc đó app đã nhắc trong YouTube) — màn chính gọn hơn
         if (!Device.isTv(this) || Prefs.ytHintShown) findViewById<View>(R.id.tip).visibility = View.GONE
         findViewById<View>(R.id.card_youtube).requestFocus()
+        Updater.check(this)
     }
 
     override fun onResume() {

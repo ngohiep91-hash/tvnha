@@ -50,7 +50,16 @@
             <TextView android:id="@+id/ep_label" style="@style/PvRowTitle" android:layout_marginTop="18dp" android:text="Danh sách tập" android:visibility="gone" />
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/episodes" style="@style/PvRowList" android:visibility="gone" />
 
-            <TextView android:id="@+id/related_label" style="@style/PvRowTitle" android:layout_marginTop="18dp" android:text="Phim tương tự" android:visibility="gone" />
+            <LinearLayout android:id="@+id/related_head" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/movie_gutter" android:layout_marginEnd="@dimen/movie_gutter" android:layout_marginTop="18dp"
+                android:orientation="horizontal" android:gravity="center_vertical" android:visibility="gone">
+                <TextView android:id="@+id/related_label" style="@style/PvRowTitle" android:layout_marginStart="0dp" android:layout_marginEnd="0dp" android:text="Phim tương tự" />
+                <!-- Mở cả thể loại thành lưới ở trang Phim (lướt tới cuối tự tải thêm) -->
+                <TextView android:id="@+id/related_more" android:layout_width="wrap_content" android:layout_height="30dp"
+                    android:layout_marginStart="10dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:gravity="center"
+                    android:background="@drawable/pv_tab_bg" android:textColor="@color/pv_tab_fg" android:textSize="14sp" android:textStyle="bold"
+                    android:text="Xem thêm ›" android:focusable="true" android:clickable="true" />
+            </LinearLayout>
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/related" style="@style/PvRowList" android:visibility="gone" />
         </LinearLayout>
     </ScrollView>

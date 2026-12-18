@@ -193,7 +193,15 @@ class MovieDetailActivity : Activity() {
                 .filter { it.id != movieId && (self == null || it.tmdbKey != self) }
                 .take(24)
             if (list.isEmpty()) return@run
-            findViewById<TextView>(R.id.related_label).apply { text = "Phim tương tự · $name"; visibility = View.VISIBLE }
+            findViewById<TextView>(R.id.related_label).text = "Phim tương tự · $name"
+            findViewById<View>(R.id.related_head).visibility = View.VISIBLE
+            findViewById<View>(R.id.related_more).apply {
+                Ui.focusScale(this, 1.05f)
+                setOnClickListener {
+                    startActivity(Intent(this@MovieDetailActivity, MoviesActivity::class.java)
+                        .putExtra(MoviesActivity.EXTRA_KEY, key).putExtra(MoviesActivity.EXTRA_TITLE, name))
+                }
+            }
             relatedRv.visibility = View.VISIBLE
             relatedRv.adapter = RelatedAdapter(list)
         }

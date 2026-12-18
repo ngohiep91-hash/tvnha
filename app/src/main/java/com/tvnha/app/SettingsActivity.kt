@@ -64,6 +64,8 @@ class SettingsActivity : Activity() {
                 .show()
         }
 
+        findViewById<TextView>(R.id.check_update).setOnClickListener { Updater.check(this, manual = true) }
+
         @Suppress("DEPRECATION")
         val ver = packageManager.getPackageInfo(packageName, 0).versionName
         val version = findViewById<TextView>(R.id.version)

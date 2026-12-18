@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- File APK bản mới (Updater) trao cho trình cài của máy -->
+<paths>
+    <cache-path name="update" path="update/" />
+</paths>
