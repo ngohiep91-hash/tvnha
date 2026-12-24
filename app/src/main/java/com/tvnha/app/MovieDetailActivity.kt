@@ -53,26 +53,49 @@ class MovieDetailActivity : Activity() {
         Ui.focusScale(findViewById(R.id.btn_restart))
         Ui.focusScale(findViewById(R.id.btn_fav))
 
-        Bg.run({ src.detail(id) }) { r ->
+        // Có sẵn thông tin từ thẻ phim vừa bấm -> hiện ngay tên, ảnh trong lúc tải tập
+        MovieSession.preview?.takeIf { it.id == id }?.let { m ->
+            showInfo(m, listOfNotNull(m.year?.toString(), m.badge), m.summary.orEmpty())
+        }
+        // Bước nhanh (nguồn cùng slug) hiện trước; bước đủ (nguồn tìm theo tên, BingeAPI) bổ sung sau
+        val load = src.load(id)
+        Bg.run({ src.await(load.quick) }) { r ->
             if (isFinishing) return@run
             findViewById<View>(R.id.loading).visibility = View.GONE
-            r.onSuccess { bind(it) }.onFailure {
-                if (it is HiddenAdultException) MovieSession.hiddenId = id
-                val msg = if (it is HiddenAdultException) it.message else "Không tải được phim: ${it.message}"
-                Ui.toast(this, msg, long = true)
-                finish()
-            }
+            r.onSuccess { d ->
+                bind(d)
+                Bg.run({ src.await(load.full) }) { f ->
+                    if (isFinishing) return@run
+                    f.onSuccess { full -> if (full.servers.map { it.name } != detail?.servers?.map { it.name }) bindServers(full, first = false) }
+                        .onFailure { if (it is HiddenAdultException) fail(it) }
+                }
+            }.onFailure { fail(it) }
         }
     }
 
-    private fun bind(d: MovieDetail) {
-        detail = d
-        val m = d.movie
+    private fun fail(e: Throwable) {
+        if (e is HiddenAdultException) MovieSession.hiddenId = movieId
+        val msg = if (e is HiddenAdultException) e.message else "Không tải được phim: ${e.message}"
+        Ui.toast(this, msg, long = true)
+        finish()
+    }
+
+    private fun showInfo(m: Movie, meta: List<String>, desc: String) {
         findViewById<TextView>(R.id.title).text = m.title
-        findViewById<TextView>(R.id.meta).text = d.meta.joinToString("  ·  ")
-        findViewById<TextView>(R.id.desc).text = d.description
-        ImageLoader.load(findViewById(R.id.poster), m.poster, 360, m.posterFallback)
-        ImageLoader.load(findViewById(R.id.backdrop), m.backdrop ?: m.poster, 960, m.backdropFallback)
+        findViewById<TextView>(R.id.meta).text = meta.joinToString("  ·  ")
+        findViewById<TextView>(R.id.desc).text = desc
+        // Ảnh đã đặt từ bản xem trước thì không tải lại (tránh nháy)
+        fun img(id: Int, url: String?, w: Int, fb: String?) {
+            val iv = findViewById<ImageView>(id)
+            if (iv.tag != url) ImageLoader.load(iv, url, w, fb)
+        }
+        img(R.id.poster, m.poster, 360, m.posterFallback)
+        img(R.id.backdrop, m.backdrop ?: m.poster, 960, m.backdropFallback)
+    }
+
+    private fun bind(d: MovieDetail) {
+        val m = d.movie
+        showInfo(m, d.meta, d.description)
         loadRelated(d)
 
         // Lưu vào / bỏ khỏi Danh sách của tôi
@@ -85,6 +108,15 @@ class MovieDetailActivity : Activity() {
             Ui.toast(this, if (added) "Đã lưu vào Danh sách của tôi" else "Đã bỏ khỏi Danh sách của tôi")
         }
 
+        bindServers(d, first = true)
+    }
+
+    /** Nút phát + hàng nguồn; [first] = false: bước đủ vừa thêm nguồn, giữ nguyên nguồn đang chọn và focus. */
+    private fun bindServers(d: MovieDetail, first: Boolean) {
+        val keep = detail?.servers?.getOrNull(server)?.name
+        val chipFocused = serversBox.hasFocus()
+        detail = d
+        val fav = findViewById<TextView>(R.id.btn_fav)
         val play = findViewById<TextView>(R.id.btn_play)
         if (d.servers.isEmpty()) {
             fav.requestFocus()
@@ -92,6 +124,7 @@ class MovieDetailActivity : Activity() {
             findViewById<TextView>(R.id.ep_label).apply { text = "Phim này chưa có tập nào để xem"; visibility = View.VISIBLE }
             return
         }
+        val wasHidden = play.visibility != View.VISIBLE
         play.visibility = View.VISIBLE
         play.setOnClickListener { playAt(resumeServer, resumeIndex) }
         // Xem từ đầu: tập đầu của nguồn đang chọn, bỏ vị trí đã lưu
@@ -99,7 +132,7 @@ class MovieDetailActivity : Activity() {
             d.servers.getOrNull(server)?.episodes?.firstOrNull()?.let { WatchHistory.clearPosition(it.url) }
             playAt(server, 0)
         }
-        play.requestFocus()
+        if (first || wasHidden) play.requestFocus()
 
         // Nhiều nguồn (Vietsub / Thuyết minh / Lồng tiếng) -> hàng nút chọn nguồn
         serversBox.removeAllViews()
@@ -113,7 +146,15 @@ class MovieDetailActivity : Activity() {
             serversBox.addView(chip)
         }
         updateResume()
-        selectServer(resumeServer)
+        val keepIdx = d.servers.indexOfFirst { it.name == keep }
+        if (first || keepIdx < 0) selectServer(resumeServer)
+        else {
+            // Chỉ đổi chỉ số + dấu chọn, không dựng lại hàng tập (đang focus ở đó sẽ mất)
+            server = keepIdx
+            for (k in 0 until serversBox.childCount) serversBox.getChildAt(k).isSelected = k == keepIdx
+            if (chipFocused) serversBox.getChildAt(keepIdx)?.requestFocus()
+        }
+        if (!first) return
         // Bấm "Xem ngay" trên banner trang Phim: phát luôn (chỉ một lần, quay lại thì ở trang chi tiết)
         if (intent.getBooleanExtra("play", false)) {
             intent.removeExtra("play")
@@ -226,6 +267,8 @@ class MovieDetailActivity : Activity() {
         PlaySession.movieId = movieId
         PlaySession.movieTitle = d.movie.title
         PlaySession.servers = d.servers
+        PlaySession.imdb = d.imdb
+        PlaySession.season = d.season
         PlaySession.useServer(srv, i)
         WatchHistory.setLast(movieId, d.servers[srv].name, PlaySession.index)
         // Đưa phim lên đầu hàng "Xem tiếp" của trang Phim
@@ -309,6 +352,12 @@ class MovieDetailActivity : Activity() {
             val vh = VH(LayoutInflater.from(p.context).inflate(R.layout.item_movie_card, p, false))
             vh.frame.apply { outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true }
             cardFocus(vh.itemView, vh.frame, vh.title)
+            // Tải sẵn khi dừng ở thẻ (giữ hiệu ứng focus của cardFocus)
+            val focus = vh.itemView.onFocusChangeListener
+            vh.itemView.setOnFocusChangeListener { v, has ->
+                focus?.onFocusChange(v, has)
+                if (has) items.getOrNull(vh.bindingAdapterPosition)?.let { MovieSession.prefetch(it) }
+            }
             vh.meta.visibility = View.GONE
             return vh
         }
@@ -323,6 +372,7 @@ class MovieDetailActivity : Activity() {
             h.badge.visibility = if (m.badge.isNullOrBlank()) View.GONE else View.VISIBLE
             ImageLoader.load(h.poster, m.backdrop ?: m.poster, 400, m.backdropFallback ?: m.posterFallback)
             h.itemView.setOnClickListener {
+                MovieSession.preview = m
                 startActivity(Intent(this@MovieDetailActivity, MovieDetailActivity::class.java).putExtra("id", m.id))
             }
         }

@@ -487,6 +487,8 @@ class MoviesActivity : Activity() {
             else -> View.GONE
         }
         if (m == null) return
+        // Đang đứng ở nút trên banner -> tải sẵn phim đang hiện
+        if (h.hero.hasFocus()) MovieSession.prefetch(m)
         h.kicker.text = homeRows.firstOrNull { !it.local }?.title.orEmpty()
         h.title.text = m.title
         h.meta.text = listOfNotNull(m.year?.toString(), m.badge).joinToString("  ·  ")
@@ -708,6 +710,7 @@ class MoviesActivity : Activity() {
     }
 
     private fun openDetail(m: Movie, play: Boolean = false) {
+        MovieSession.preview = m
         startActivity(Intent(this, MovieDetailActivity::class.java).putExtra("id", m.id).putExtra("play", play))
     }
 
@@ -847,7 +850,7 @@ class MoviesActivity : Activity() {
         h.title.setTextColor(if (focused) 0xFFFFFFFF.toInt() else 0xFF8197A4.toInt())
         h.itemView.setOnLongClickListener { if (row.recent) recentActions(m) else toggleFavorite(m); true }
         h.itemView.setOnFocusChangeListener { v, has ->
-            if (has) Ui.unclip(v)
+            if (has) { Ui.unclip(v); MovieSession.prefetch(m) }
             val s = if (has) 1.08f else 1f
             v.pivotY = h.frame.height / 2f
             v.animate().scaleX(s).scaleY(s).setDuration(Ui.FOCUS_MS).setInterpolator(Ui.focusEase).start()
@@ -998,4 +1001,15 @@ class MoviesActivity : Activity() {
 object MovieSession {
     /** Phim vừa bị chặn ở trang chi tiết (18+) -> trang danh sách bỏ khỏi hàng đang hiện. */
     var hiddenId: String? = null
+    /** Thẻ phim vừa bấm: trang chi tiết hiện ngay tên, ảnh trong lúc tải tập. */
+    var preview: Movie? = null
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val token = Any()
+
+    /** Dừng ở thẻ phim ~0,45 giây thì tải sẵn chi tiết (giống auraflix); lướt nhanh qua thì không tải. */
+    fun prefetch(m: Movie) {
+        main.removeCallbacksAndMessages(token)
+        main.postAtTime({ CatalogSource.load(m.id) }, token, android.os.SystemClock.uptimeMillis() + 450)
+    }
 }
