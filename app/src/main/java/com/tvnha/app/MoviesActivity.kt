@@ -41,6 +41,8 @@ class MoviesActivity : Activity() {
         val local: Boolean = false,
         /** Tiến độ xem theo mã phim (hàng Xem tiếp). */
         val progress: Map<String, Float> = emptyMap(),
+        /** Hàng Xem tiếp: giữ OK trên thẻ thì bỏ được khỏi hàng. */
+        val recent: Boolean = false,
     ) {
         var page = 1
         var loading = false
@@ -109,7 +111,9 @@ class MoviesActivity : Activity() {
             override fun onScrolled(r: RecyclerView, dx: Int, dy: Int) = syncHeroArt()
         })
         findViewById<View>(R.id.btn_retry).apply { setOnClickListener { load() }; Ui.focusScale(this) }
-        load()
+        // Mở từ "Xem thêm" ở trang chi tiết: vào thẳng lưới, khỏi tải Trang chủ; Quay lại là về trang chi tiết
+        val key = intent.getStringExtra(EXTRA_KEY)
+        if (key != null) openKey(NO_TAB, intent.getStringExtra(EXTRA_TITLE) ?: "Phim", key) else load()
     }
 
     override fun onResume() {
@@ -220,7 +224,7 @@ class MoviesActivity : Activity() {
         val recent = MovieLibrary.recent()
         if (recent.isNotEmpty()) out.add(LiveRow("Xem tiếp", null,
             recent.mapTo(ArrayList()) { r -> r.movie.copy(badge = r.episode.ifBlank { null }) },
-            local = true, progress = recent.associate { it.movie.id to it.progress }))
+            local = true, progress = recent.associate { it.movie.id to it.progress }, recent = true))
         val favs = MovieLibrary.favorites()
         if (favs.isNotEmpty()) out.add(LiveRow("Danh sách của tôi", null, ArrayList(favs), local = true))
         return out
@@ -234,7 +238,7 @@ class MoviesActivity : Activity() {
     }
 
     /** Tải trang kế tiếp của một hàng / lưới rồi báo vị trí vừa chèn. */
-    private fun loadMore(row: LiveRow, inserted: (start: Int, count: Int) -> Unit) {
+    private fun loadMore(row: LiveRow, dupes: Int = 0, inserted: (start: Int, count: Int) -> Unit) {
         val key = row.key ?: return
         if (row.loading || row.done) return
         val src = source
@@ -248,7 +252,9 @@ class MoviesActivity : Activity() {
                 val seen = row.items.mapTo(HashSet()) { it.id }
                 val fresh = more.filter { it.id !in seen }
                 row.page = next
-                if (fresh.isEmpty()) return@onSuccess
+                // Trang toàn phim đã có (nguồn gộp trùng, API trả lại trang cuối): tải luôn trang sau,
+                // không thì lưới đứng yên vì không còn ô mới nào được gắn để gọi tải tiếp; 3 lần liền thì coi như hết
+                if (fresh.isEmpty()) { if (dupes >= 2) row.done = true else loadMore(row, dupes + 1, inserted); return@onSuccess }
                 val start = row.items.size
                 row.items.addAll(fresh)
                 inserted(start, fresh.size)
@@ -302,21 +308,31 @@ class MoviesActivity : Activity() {
     private fun openTab(i: Int) {
         val t = tabs[i]
         origin = null
-        if (t.key == HOME) { if (grid != null || mine) showHome(); return }
+        if (t.key == HOME) {
+            // Mở thẳng lưới (từ trang chi tiết) nên Trang chủ chưa tải
+            if (homeRows.isEmpty() && !homeLoading) load() else if (grid != null || mine) showHome()
+            return
+        }
         if (t.key == MINE) { showMine(); return }
-        val row = LiveRow(t.label, t.key, ArrayList())
-        val req = showGrid(i, row, loading = true)
+        openKey(i, t.label, t.key)
+    }
+
+    /** Lưới phim của một khoá hàng: tải trang đầu, lướt tới cuối tự tải thêm. */
+    private fun openKey(tabIndex: Int, label: String, key: String) {
+        val row = LiveRow(label, key, ArrayList())
+        val req = showGrid(tabIndex, row, loading = true)
         val src = source
-        Bg.run({ src.page(t.key, 1) }) { r ->
+        Bg.run({ src.page(key, 1) }) { r ->
             if (isFinishing || req != gridReq) return@run
             gridLoading = false
             r.onSuccess { list ->
                 row.items.addAll(list)
                 if (list.isEmpty()) row.done = true
                 adapter.notifyDataSetChanged()
+                if (currentFocus == null) focusWhenReady { rv.findViewHolderForAdapterPosition(1)?.itemView }
             }.onFailure {
                 adapter.notifyItemChanged(0)
-                Ui.toast(this, "Không tải được ${t.label}: ${it.message}")
+                Ui.toast(this, "Không tải được $label: ${it.message}")
             }
         }
     }
@@ -373,7 +389,7 @@ class MoviesActivity : Activity() {
     private fun openRow(row: LiveRow) {
         val idx = shownRows().indexOf(row)
         val from = Origin(mine, idx)
-        val copy = LiveRow(row.title, row.key, ArrayList(row.items), local = row.local, progress = row.progress)
+        val copy = LiveRow(row.title, row.key, ArrayList(row.items), local = row.local, progress = row.progress, recent = row.recent)
             .apply { page = row.page; done = row.done }
         // Hàng trùng một mục menu (Phim bộ, Phim lẻ…) thì sáng mục đó; hàng của tôi thì sáng "Của tôi"
         val t = tabs.indexOfFirst { it.key == row.key && row.key != null }.takeIf { it >= 0 } ?: if (row.local) mineTab else NO_TAB
@@ -471,6 +487,8 @@ class MoviesActivity : Activity() {
             else -> View.GONE
         }
         if (m == null) return
+        // Đang đứng ở nút trên banner -> tải sẵn phim đang hiện
+        if (h.hero.hasFocus()) MovieSession.prefetch(m)
         h.kicker.text = homeRows.firstOrNull { !it.local }?.title.orEmpty()
         h.title.text = m.title
         h.meta.text = listOfNotNull(m.year?.toString(), m.badge).joinToString("  ·  ")
@@ -587,7 +605,7 @@ class MoviesActivity : Activity() {
             // Lưới Xem tiếp / Danh sách của tôi: thay bằng danh sách mới
             if (g.local) {
                 val fresh = local.firstOrNull { it.title == g.title }
-                grid = LiveRow(g.title, null, ArrayList(fresh?.items.orEmpty()), local = true, progress = fresh?.progress.orEmpty())
+                grid = LiveRow(g.title, null, ArrayList(fresh?.items.orEmpty()), local = true, progress = fresh?.progress.orEmpty(), recent = g.recent)
                 adapter.notifyDataSetChanged()
             }
             return
@@ -611,6 +629,20 @@ class MoviesActivity : Activity() {
         Ui.toast(this, if (added) "Đã lưu “${m.title}” vào Danh sách của tôi" else "Đã bỏ “${m.title}” khỏi Danh sách của tôi")
         refreshLocal()
         if (grid == null && !mine) header?.let { bindHero(it) }
+    }
+
+    /** Giữ OK trên thẻ ở hàng Xem tiếp: bỏ khỏi hàng, hoặc lưu / bỏ khỏi Danh sách của tôi. */
+    private fun recentActions(m: Movie) {
+        val fav = if (MovieLibrary.isFavorite(m.id)) "Bỏ khỏi Danh sách của tôi" else "Lưu vào Danh sách của tôi"
+        android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog_Prime)
+            .setTitle(m.title)
+            .setItems(arrayOf("Bỏ khỏi Xem tiếp", fav)) { _, which ->
+                if (which == 1) { toggleFavorite(m); return@setItems }
+                MovieLibrary.finish(m.id)
+                Ui.toast(this, "Đã bỏ “${m.title}” khỏi Xem tiếp")
+                refreshLocal()
+            }
+            .show()
     }
 
     private fun removeMovie(id: String) {
@@ -678,6 +710,7 @@ class MoviesActivity : Activity() {
     }
 
     private fun openDetail(m: Movie, play: Boolean = false) {
+        MovieSession.preview = m
         startActivity(Intent(this, MovieDetailActivity::class.java).putExtra("id", m.id).putExtra("play", play))
     }
 
@@ -772,7 +805,11 @@ class MoviesActivity : Activity() {
     private inner class RowVH(v: View) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.row_title)
         val list: RecyclerView = v.findViewById(R.id.list)
+        val more: View = v.findViewById<View>(R.id.row_more).also { Ui.focusScale(it, 1.05f) }
     }
+
+    /** Hàng có ô "Xem tất cả" cuối hàng và nút "Xem thêm" cạnh tiêu đề. */
+    private fun hasMore(row: LiveRow) = row.key != null || row.items.size >= MORE_MIN
 
     private inner class CardVH(v: View) : RecyclerView.ViewHolder(v) {
         val frame: View = v.findViewById(R.id.frame)
@@ -811,9 +848,9 @@ class MoviesActivity : Activity() {
         val focused = h.itemView.isFocused
         h.meta.visibility = if (focused) View.VISIBLE else View.INVISIBLE
         h.title.setTextColor(if (focused) 0xFFFFFFFF.toInt() else 0xFF8197A4.toInt())
-        h.itemView.setOnLongClickListener { toggleFavorite(m); true }
+        h.itemView.setOnLongClickListener { if (row.recent) recentActions(m) else toggleFavorite(m); true }
         h.itemView.setOnFocusChangeListener { v, has ->
-            if (has) Ui.unclip(v)
+            if (has) { Ui.unclip(v); MovieSession.prefetch(m) }
             val s = if (has) 1.08f else 1f
             v.pivotY = h.frame.height / 2f
             v.animate().scaleX(s).scaleY(s).setDuration(Ui.FOCUS_MS).setInterpolator(Ui.focusEase).start()
@@ -873,12 +910,15 @@ class MoviesActivity : Activity() {
                 is RowVH -> {
                     val row = shownRows()[pos - 1]
                     h.title.text = row.title
+                    h.more.visibility = if (hasMore(row)) View.VISIBLE else View.GONE
+                    h.more.setOnClickListener { openRow(row) }
                     h.list.adapter = CardAdapter(row)
                 }
                 is CardVH -> {
                     val g = grid ?: return
                     bindCard(h, g.items[pos - 1], g)
-                    if (pos - 1 >= g.items.size - 8) loadMore(g) { start, n -> if (grid === g) notifyItemRangeInserted(1 + start, n) }
+                    // Còn chừng 3 hàng thẻ là tải trang sau, lướt tới nơi đã có sẵn
+                    if (pos - 1 >= g.items.size - gridSpan() * 3) loadMore(g) { start, n -> if (grid === g) notifyItemRangeInserted(1 + start, n) }
                 }
             }
         }
@@ -924,7 +964,7 @@ class MoviesActivity : Activity() {
      * muốn xem thêm thì mở lưới (lưới mới tải tiếp khi lướt tới cuối).
      */
     private inner class CardAdapter(val row: LiveRow) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        private val more = row.key != null || row.items.size >= MORE_MIN
+        private val more = hasMore(row)
 
         override fun getItemCount() = row.items.size + if (more) 1 else 0
         override fun getItemViewType(pos: Int) = if (pos >= row.items.size) T_MORE else T_CARD
@@ -939,23 +979,37 @@ class MoviesActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val HOME = "#home"
-        const val MINE = "#mine"
-        const val T_HEADER = 0
-        const val T_ROW = 1
-        const val T_CARD = 2
-        const val T_SKEL = 3
-        const val T_MORE = 4
+    companion object {
+        /** Mở thẳng lưới của một khoá hàng (vd thể loại ở hàng Phim tương tự) + tiêu đề. */
+        const val EXTRA_KEY = "row_key"
+        const val EXTRA_TITLE = "row_title"
+        private const val HOME = "#home"
+        private const val MINE = "#mine"
+        private const val T_HEADER = 0
+        private const val T_ROW = 1
+        private const val T_CARD = 2
+        private const val T_SKEL = 3
+        private const val T_MORE = 4
         /** Hàng của tôi có từ chừng này phim mới cần ô "Xem tất cả". */
-        const val MORE_MIN = 5
+        private const val MORE_MIN = 5
         /** Lưới không ứng với mục menu nào (vd mở từ hàng "Mới cập nhật"). */
-        const val NO_TAB = -2
-        const val SKELETON_ROWS = 3
+        private const val NO_TAB = -2
+        private const val SKELETON_ROWS = 3
     }
 }
 
 object MovieSession {
     /** Phim vừa bị chặn ở trang chi tiết (18+) -> trang danh sách bỏ khỏi hàng đang hiện. */
     var hiddenId: String? = null
+    /** Thẻ phim vừa bấm: trang chi tiết hiện ngay tên, ảnh trong lúc tải tập. */
+    var preview: Movie? = null
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val token = Any()
+
+    /** Dừng ở thẻ phim ~0,45 giây thì tải sẵn chi tiết (giống auraflix); lướt nhanh qua thì không tải. */
+    fun prefetch(m: Movie) {
+        main.removeCallbacksAndMessages(token)
+        main.postAtTime({ CatalogSource.load(m.id) }, token, android.os.SystemClock.uptimeMillis() + 450)
+    }
 }

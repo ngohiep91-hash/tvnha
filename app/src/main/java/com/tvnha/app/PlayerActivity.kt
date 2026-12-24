@@ -13,11 +13,14 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -35,6 +38,16 @@ class PlayerActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val hideOsd = Runnable { osd.visibility = View.GONE }
     private var retried = false
+    /** Nguồn đã lỗi ở tập này (tự đổi nguồn không quay lại); xoá khi phát được hoặc đổi tập. */
+    private val failedServers = HashSet<String>()
+    /** Tập đang phát + link thật, để nạp lại khi thêm phụ đề. */
+    private var curCh: Channel? = null
+    private var curUrl = ""
+    /** Phụ đề tải từ OpenSubtitles cho tập đang xem (null = không dùng). */
+    private var subUri: Uri? = null
+    private var okLongHandled = false
+    /** Lúc bắt đầu giữ OK thanh điều khiển đang ẩn (lần bấm đầu sẽ mở nó ra). */
+    private var okFromHidden = false
     private var playGen = 0
     private var isTv = true
     private lateinit var gestures: GestureDetector
@@ -115,6 +128,11 @@ class PlayerActivity : Activity() {
                 chBtn.visibility = if (v == View.VISIBLE && !panelOpen) View.VISIBLE else View.GONE
             })
         }
+        if (!isTv && PlaySession.movie) {
+            val menuBtn = findViewById<View>(R.id.menu_btn)
+            menuBtn.setOnClickListener { showMenu() }
+            view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> menuBtn.visibility = v })
+        }
         error.setOnClickListener {
             val alt = altServer()
             if (alt != null) tryServer(alt) else if (isLive) openChannels()
@@ -125,6 +143,16 @@ class PlayerActivity : Activity() {
                     retried = true
                     handler.postDelayed({ play(PlaySession.index) }, 1500)
                 } else {
+                    // Phim: tự chuyển sang nguồn khác có cùng tập (mỗi nguồn thử một lần)
+                    if (PlaySession.movie) {
+                        val cur = PlaySession.servers.getOrNull(PlaySession.server)?.name
+                        cur?.let { failedServers.add(it) }
+                        altServer()?.let { alt ->
+                            Ui.toast(this@PlayerActivity, "Nguồn “$cur” lỗi, đang chuyển sang “${PlaySession.servers[alt].name}”…")
+                            tryServer(alt)
+                            return
+                        }
+                    }
                     loader.set(false)
                     error.text = if (PlaySession.movie) movieError(e.errorCode)
                     else {
@@ -143,7 +171,7 @@ class PlayerActivity : Activity() {
                     Player.STATE_BUFFERING -> loader.set(true)
                     Player.STATE_READY, Player.STATE_ENDED -> loader.set(false)
                 }
-                if (state == Player.STATE_READY) error.visibility = View.GONE
+                if (state == Player.STATE_READY) { error.visibility = View.GONE; failedServers.clear() }
                 // Phim bộ: hết tập thì tự sang tập kế
                 if (state == Player.STATE_ENDED && PlaySession.movie) {
                     PlaySession.list.getOrNull(PlaySession.index)?.let { WatchHistory.markWatched(it.url) }
@@ -198,13 +226,18 @@ class PlayerActivity : Activity() {
         error.visibility = View.GONE
         skipUsed = false
         nextCancelled = false
+        subUri = null
         hideOverlays()
         val gen = ++playGen
         PlaySession.movieId?.let { id ->
             if (PlaySession.movie) PlaySession.servers.getOrNull(PlaySession.server)?.let { WatchHistory.setLast(id, it.name, idx) }
         }
 
-        // Tập VSMOV: đọc link .m3u8 thật từ trang nhúng (ở luồng nền) rồi mới phát
+        // Tập VSMOV: lần đầu phát thẳng link .m3u8; lỗi (lần thử lại) mới đọc link ký trong trang nhúng
+        if (VsmovResolver.handles(ch.url) && !retried) {
+            start(ch, VsmovResolver.direct(ch.url), idx, list.size)
+            return
+        }
         if (VsmovResolver.handles(ch.url)) {
             player.stop()
             loader.set(true)
@@ -221,6 +254,8 @@ class PlayerActivity : Activity() {
 
     /** Phát [url] (link thật) cho kênh/tập [ch]; vị trí xem tiếp vẫn nhớ theo ch.url. */
     private fun start(ch: Channel, url: String, idx: Int, total: Int) {
+        curCh = ch
+        curUrl = url
         val headers = HashMap<String, String>()
         ch.referer?.let { ref ->
             headers["Referer"] = ref
@@ -236,9 +271,17 @@ class PlayerActivity : Activity() {
 
         val item = MediaItem.Builder().setUri(url).apply {
             if (url.contains(".m3u8", true) || ch.name.contains("[hls]", true)) setMimeType(MimeTypes.APPLICATION_M3U8)
+            subUri?.let {
+                setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(it)
+                    .setMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("vi")
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()))
+            }
         }.build()
         // Bọc nguồn dữ liệu để bỏ phần ảnh PNG giả đặt trước đoạn video (VSMOV)
-        player.setMediaSource(DefaultMediaSourceFactory(PngTsDataSource.Factory(http)).createMediaSource(item))
+        // Phim: cắt thêm đoạn quảng cáo chèn trong playlist (KKPhim); IPTV giữ nguyên
+        // DefaultDataSource: đọc được cả file phụ đề đã tải về máy (file://)
+        val data = PngTsDataSource.Factory(DefaultDataSource.Factory(this, http)).let { if (PlaySession.movie) HlsAdCut.Source.Factory(it) else it }
+        player.setMediaSource(DefaultMediaSourceFactory(data).createMediaSource(item))
         // Phim: xem tiếp từ chỗ đã dừng lần trước
         if (PlaySession.movie) WatchHistory.position(ch.url).takeIf { it > 0 }?.let { player.seekTo(it) }
         player.prepare()
@@ -335,6 +378,99 @@ class PlayerActivity : Activity() {
         nextCard.visibility = View.GONE
     }
 
+    // ---------- Menu: Chất lượng / Tốc độ / Phụ đề ----------
+
+    private fun dialog() = android.app.AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
+    private fun mark(on: Boolean) = if (on) "✓   " else "     "
+
+    private fun showMenu() {
+        if (!::player.isInitialized) return
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        items.add("Chất lượng: ${qualityLabel()}" to ::chooseQuality)
+        if (PlaySession.movie) {
+            items.add("Tốc độ: ${speedLabel(player.playbackParameters.speed)}" to ::chooseSpeed)
+            if (PlaySession.imdb != null) items.add("Phụ đề tiếng Việt: ${if (subUri != null) "Đang bật" else "Tắt"}" to ::chooseSubtitle)
+        }
+        dialog().setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
+    private fun speedLabel(x: Float) = if (x == 1f) "Bình thường" else "${x}x".replace(".0x", "x")
+
+    /** Các mức chất lượng (theo chiều cao) mà luồng đang phát có, cao trước. */
+    private fun videoTracks(): List<Pair<Int, TrackSelectionOverride>> =
+        player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.flatMap { g ->
+            (0 until g.length).filter { g.isTrackSupported(it) && g.getTrackFormat(it).height > 0 }
+                .map { g.getTrackFormat(it).height to TrackSelectionOverride(g.mediaTrackGroup, it) }
+        }.sortedByDescending { it.first }.distinctBy { it.first }
+
+    private fun isAutoQuality() = player.trackSelectionParameters.overrides.keys.none { it.type == C.TRACK_TYPE_VIDEO }
+
+    private fun qualityLabel(): String {
+        val h = player.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" }
+        return if (isAutoQuality()) listOfNotNull("Tự động", h).joinToString(" · ") else h ?: "—"
+    }
+
+    private fun chooseQuality() {
+        val tracks = videoTracks()
+        if (tracks.size < 2) {
+            Ui.toast(this, "Nguồn này chỉ có một mức chất lượng" + (tracks.firstOrNull()?.let { " (${it.first}p)" } ?: ""))
+            return
+        }
+        val auto = isAutoQuality()
+        val cur = player.videoFormat?.height
+        val labels = listOf(mark(auto) + "Tự động (theo tốc độ mạng)") + tracks.map { mark(!auto && it.first == cur) + "${it.first}p" }
+        dialog().setTitle("Chất lượng").setItems(labels.toTypedArray()) { _, w ->
+            val b = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            if (w > 0) b.setOverrideForType(tracks[w - 1].second)
+            player.trackSelectionParameters = b.build()
+        }.show()
+    }
+
+    private fun chooseSpeed() {
+        val speeds = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+        val cur = player.playbackParameters.speed
+        dialog().setTitle("Tốc độ phát").setItems(speeds.map { mark(it == cur) + speedLabel(it) }.toTypedArray()) { _, w ->
+            player.setPlaybackSpeed(speeds[w])
+        }.show()
+    }
+
+    private fun chooseSubtitle() {
+        val imdb = PlaySession.imdb ?: return
+        val season = PlaySession.season
+        val epName = PlaySession.servers.getOrNull(PlaySession.server)?.episodes?.getOrNull(PlaySession.index)?.name.orEmpty()
+        val ep = if (season != null) epNumber(epName) ?: (PlaySession.index + 1) else null
+        val gen = playGen
+        Ui.toast(this, "Đang tìm phụ đề tiếng Việt…")
+        Bg.run({ Subtitles.search(imdb, season, ep) }) { r ->
+            if (isFinishing || gen != playGen) return@run
+            val subs = r.getOrElse { Ui.toast(this, "Không tải được danh sách phụ đề: ${it.message}"); return@run }
+            val on = subUri != null
+            if (subs.isEmpty() && !on) {
+                Ui.toast(this, "OpenSubtitles chưa có phụ đề tiếng Việt cho ${if (ep != null) "tập này" else "phim này"}", long = true)
+                return@run
+            }
+            val labels = (if (on) listOf("Tắt phụ đề") else emptyList()) + subs.map { it.name }
+            dialog().setTitle("Phụ đề tiếng Việt · OpenSubtitles").setItems(labels.toTypedArray()) { _, w ->
+                if (on && w == 0) { applySub(null); return@setItems }
+                val sub = subs[w - if (on) 1 else 0]
+                Bg.run({ Subtitles.download(sub, cacheDir) }) { f ->
+                    if (isFinishing || gen != playGen) return@run
+                    f.onSuccess { applySub(Uri.fromFile(it)); Ui.toast(this, "Đã bật phụ đề (lệch giờ thì thử bản khác)") }
+                        .onFailure { Ui.toast(this, "Không tải được phụ đề: ${it.message}") }
+                }
+            }.show()
+        }
+    }
+
+    /** Nạp lại tập đang xem kèm (hoặc bỏ) phụ đề, giữ nguyên chỗ đang xem. */
+    private fun applySub(uri: Uri?) {
+        val ch = curCh ?: return
+        val pos = player.currentPosition
+        subUri = uri
+        start(ch, curUrl, PlaySession.index, PlaySession.list.size)
+        player.seekTo(pos)
+    }
+
     // ---------- Gợi ý đổi nguồn khi tập lỗi ----------
 
     private fun epNumber(name: String) = Regex("\\d+").findAll(name).lastOrNull()?.value?.toIntOrNull()
@@ -346,7 +482,7 @@ class PlayerActivity : Activity() {
         val ep = cur.episodes.getOrNull(PlaySession.index) ?: return null
         val n = epNumber(ep.name)
         return PlaySession.servers.indices.firstOrNull { i ->
-            i != PlaySession.server && PlaySession.servers[i].episodes.let { eps ->
+            i != PlaySession.server && PlaySession.servers[i].name !in failedServers && PlaySession.servers[i].episodes.let { eps ->
                 if (n != null) eps.any { epNumber(it.name) == n } else PlaySession.index < eps.size
             }
         }
@@ -413,6 +549,7 @@ class PlayerActivity : Activity() {
     private fun switchTo(i: Int) {
         savePosition()
         retried = false
+        failedServers.clear()
         handler.removeCallbacksAndMessages(null)
         play(i)
     }
@@ -545,6 +682,13 @@ class PlayerActivity : Activity() {
             }
             // Nút "Bỏ qua giới thiệu" đang hiện: OK = bỏ qua
             if (!controls && ok && skipBtn.visibility == View.VISIBLE) { skipIntro(); return true }
+            // Menu Chất lượng / Tốc độ / Phụ đề: phím Menu, hoặc giữ OK khi đang ẩn thanh điều khiển
+            if (e.keyCode == KeyEvent.KEYCODE_MENU) { showMenu(); return true }
+            if (ok && e.repeatCount == 0) { okLongHandled = false; okFromHidden = !controls }
+            if (ok && e.repeatCount > 0) {
+                if (!okLongHandled && okFromHidden) { okLongHandled = true; view.hideController(); showMenu() }
+                return true
+            }
             when (e.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP -> { switchChannel(-1); return true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN -> { switchChannel(1); return true }

@@ -228,6 +228,11 @@ class YouTubeActivity : Activity() {
                 if (e.action == KeyEvent.ACTION_UP) showMenu()
                 return true
             }
+            // Nút tìm kiếm / micro trên remote (nếu máy chuyển cho app): tìm bằng giọng nói
+            KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST -> {
+                if (e.action == KeyEvent.ACTION_UP) startVoiceSearch()
+                return true
+            }
         }
         return super.dispatchKeyEvent(e)
     }
@@ -240,10 +245,15 @@ class YouTubeActivity : Activity() {
     }
 
     private fun showMenu() {
-        val items = arrayOf("Chỉ nghe tiếng (tắt hình)", "Tải lại trang", "Về trang chủ YouTube", "Thoát YouTube")
+        val voice = MovieSearchDialog.voiceAvailable(this)
+        val items = listOfNotNull(
+            if (voice) "🎤  Tìm bằng giọng nói" else null,
+            "Chỉ nghe tiếng (tắt hình)", "Tải lại trang", "Về trang chủ YouTube", "Thoát YouTube",
+        )
         AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
-            .setItems(items) { _, which ->
-                when (which) {
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which - if (voice) 1 else 0) {
+                    -1 -> startVoiceSearch()
                     0 -> blackout.visibility = View.VISIBLE
                     1 -> web.reload()
                     2 -> web.loadUrl(homeUrl)
@@ -251,6 +261,23 @@ class YouTubeActivity : Activity() {
                 }
             }
             .show()
+    }
+
+    private fun startVoiceSearch() = MovieSearchDialog.listen(this, "Nói nội dung muốn tìm trên YouTube")
+
+    @Deprecated("Dùng như trang Phim: màn nghe giọng nói của máy trả kết quả về đây")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == MovieSearchDialog.REQ_VOICE) {
+            if (resultCode != RESULT_OK) return   // bấm Quay lại: thôi
+            val text = MovieSearchDialog.voiceResult(resultCode, data)?.trim()
+            if (text.isNullOrEmpty()) { Ui.toast(this, "Không nghe rõ, hãy thử nói lại"); return }
+            val q = Uri.encode(text)
+            // Bản TV: trang tìm kiếm theo đường dẫn #/search; bản di động: trang kết quả
+            web.loadUrl(if (isTv) "https://www.youtube.com/tv#/search?q=$q" else "https://m.youtube.com/results?search_query=$q")
+            Ui.toast(this, "Đang tìm: $text")
+            return
+        }
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onPause() { super.onPause(); web.onPause() }

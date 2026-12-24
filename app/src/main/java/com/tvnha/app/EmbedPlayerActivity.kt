@@ -20,7 +20,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * Trình phát web cho nguồn chỉ có iframe (BingeAPI).
+ * Trình phát web cho nguồn chỉ có iframe (BingeAPI, NguonC).
+ * NguonC: mở thẳng trang nhúng (kèm Referer) rồi điều khiển thẻ <video> trong trang bằng script chèn vào.
  * Trang bọc chứa iframe toàn màn hình và nói chuyện với trình phát qua postMessage
  * (https://bingeapi.com/docs/#postmessage), để remote tivi điều khiển được:
  *   OK / Play-Pause: dừng · phát      ◀ ▶: tua 10 giây      ▲ ▼ / CH+ CH-: chuyển tập
@@ -38,6 +39,8 @@ class EmbedPlayerActivity : Activity() {
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
     private lateinit var loader: Loader
+    /** Đang mở thẳng trang nhúng (NguonC) thay vì trang bọc iframe của BingeAPI. */
+    private var direct = false
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,7 +84,11 @@ class EmbedPlayerActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "TVNha")
         // Chỉ cho đi trong khung; không mở trang khác (quảng cáo, liên kết ngoài)
         web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.isForMainFrame
+            // NguonC: trang nhúng có thể tự tải lại (bước xác minh) trong cùng tên miền -> cho phép
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                request.isForMainFrame && !(direct && NguoncSource.isEmbed(request.url.toString()))
+
+            override fun onPageFinished(view: WebView, url: String?) { if (direct) js(videoControl()) }
         }
         web.webChromeClient = object : WebChromeClient() {
             // Bỏ ô xám có nút ▶ mà WebView vẽ khi video chưa chạy (thay bằng vòng xoay của app)
@@ -114,7 +121,9 @@ class EmbedPlayerActivity : Activity() {
         // Ghi tập xem gần nhất (vị trí trong tập do trình phát web tự nhớ)
         PlaySession.movieId?.let { id -> PlaySession.servers.getOrNull(PlaySession.server)?.let { WatchHistory.setLast(id, it.name, idx) } }
         loader.set(true)
-        web.loadDataWithBaseURL("https://tvnha.app/player", page(ch.url), "text/html", "utf-8", null)
+        direct = NguoncSource.isEmbed(ch.url)
+        if (direct) web.loadUrl(ch.url, mapOf("Referer" to (ch.referer ?: NguoncSource.REFERER)))
+        else web.loadDataWithBaseURL("https://tvnha.app/player", page(ch.url), "text/html", "utf-8", null)
         web.requestFocus()
         val hint = if (isTv) "OK: dừng/phát · ◀ ▶ tua · ▲ ▼ đổi tập" else ""
         showOsd(listOf("${idx + 1}/${list.size}   ${ch.name}", hint).filter { it.isNotEmpty() }.joinToString("\n"))
@@ -136,6 +145,19 @@ window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bi
  else if(d.event==='error')TVNha.error(k,String(d.info||''));});
 </script></body></html>"""
     }
+
+    /**
+     * Cho trang nhúng NguonC: send()/seekBy() giống trang bọc BingeAPI nhưng tác động thẳng lên <video>;
+     * báo ready / ended / error về app. Mã [token] chỉ nằm trong closure, script của trang không đọc được.
+     */
+    private fun videoControl() = """(function(){if(window.__tvnhaCtl)return;window.__tvnhaCtl=1;var k='$token',h=null;
+function v(){return document.querySelector('video');}
+window.send=function(c){var e=v();if(!e)return;if(c==='toggle'){if(e.paused)e.play();else e.pause();}else if(c==='play')e.play();else if(c==='pause')e.pause();};
+window.seekBy=function(s){var e=v();if(e&&isFinite(e.currentTime))e.currentTime=Math.max(0,e.currentTime+s);};
+setInterval(function(){var e=v();if(!e||e===h)return;h=e;
+e.addEventListener('playing',function(){TVNha.ready(k);});e.addEventListener('ended',function(){TVNha.ended(k);});
+e.addEventListener('error',function(){TVNha.error(k,'');});
+if(!e.paused)TVNha.ready(k);else{var p=e.play();if(p&&p.catch)p.catch(function(){});}},500);})();"""
 
     private fun js(code: String) = web.evaluateJavascript(code, null)
 
@@ -174,7 +196,7 @@ window.addEventListener('message',function(e){var d=e.data;if(!d||d.source!=='bi
                 if (!isFinishing) {
                     loader.set(false)
                     val how = if (PlaySession.list.size > 1 && isTv) "\nBấm ▲ ▼ để chuyển tập khác" else ""
-                    showOsd("BingeAPI chưa phát được tập này${if (msg.isNotBlank()) " ($msg)" else ""}$how")
+                    showOsd("${if (direct) "NguonC" else "BingeAPI"} chưa phát được tập này${if (msg.isNotBlank()) " ($msg)" else ""}$how")
                 }
             }
         }

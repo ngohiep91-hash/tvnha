@@ -142,14 +142,7 @@ class MovieSearchDialog(
     }
 
     /** Mở màn hình nghe giọng nói của máy; kết quả về qua Activity.onActivityResult -> [onVoice]. */
-    fun startVoice() {
-        try {
-            @Suppress("DEPRECATION")
-            a.startActivityForResult(voiceIntent(), REQ_VOICE)
-        } catch (_: ActivityNotFoundException) {
-            Ui.toast(a, "Thiết bị chưa hỗ trợ tìm bằng giọng nói")
-        }
-    }
+    fun startVoice() = listen(a, "Nói tên phim")
 
     /** Nhận câu vừa nói: điền vào ô tên phim rồi tìm luôn. */
     fun onVoice(text: String?) {
@@ -268,12 +261,22 @@ class MovieSearchDialog(
     companion object {
         const val REQ_VOICE = 4711
 
-        private fun voiceIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        private fun voiceIntent(prompt: String = "Nói tên phim") = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "vi-VN")
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Nói tên phim")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+
+        /** Mở màn hình nghe giọng nói của máy (dùng chung cho Phim và YouTube); kết quả về onActivityResult với [REQ_VOICE]. */
+        fun listen(a: Activity, prompt: String) {
+            try {
+                @Suppress("DEPRECATION")
+                a.startActivityForResult(voiceIntent(prompt), REQ_VOICE)
+            } catch (_: ActivityNotFoundException) {
+                Ui.toast(a, "Thiết bị chưa hỗ trợ tìm bằng giọng nói")
+            }
+        }
 
         fun voiceAvailable(a: Activity) = a.packageManager.queryIntentActivities(voiceIntent(), 0).isNotEmpty()
 

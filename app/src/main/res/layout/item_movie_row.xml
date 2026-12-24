@@ -1,9 +1,16 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
     android:paddingTop="6dp">
-    <TextView android:id="@+id/row_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginEnd="@dimen/movie_gutter"
-        android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical" android:layout_marginStart="@dimen/movie_gutter" android:layout_marginEnd="@dimen/movie_gutter">
+        <TextView android:id="@+id/row_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" />
+        <!-- Mở cả hàng thành lưới, khỏi phải lướt tới ô "Xem tất cả" cuối hàng -->
+        <TextView android:id="@+id/row_more" android:layout_width="wrap_content" android:layout_height="30dp"
+            android:layout_marginStart="10dp" android:paddingStart="12dp" android:paddingEnd="12dp" android:gravity="center"
+            android:background="@drawable/pv_tab_bg" android:textColor="@color/pv_tab_fg" android:textSize="14sp" android:textStyle="bold"
+            android:text="Xem thêm ›" android:focusable="true" android:clickable="true" android:visibility="gone" />
+    </LinearLayout>
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:clipToPadding="false" android:paddingStart="@dimen/movie_row_pad" android:paddingEnd="@dimen/movie_row_pad"
         android:paddingTop="10dp" android:paddingBottom="4dp" />

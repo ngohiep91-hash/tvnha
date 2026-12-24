@@ -4,6 +4,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Future
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -57,6 +59,9 @@ data class MovieDetail(
     val servers: List<EpisodeServer>,
     /** Hàng "Phim tương tự": (khoá hàng dùng với page(), tên thể loại); null = không rõ thể loại. */
     val related: Pair<String, String>? = null,
+    /** Mã IMDb ("tt0119643") và mùa (phim bộ) để tìm phụ đề OpenSubtitles. */
+    val imdb: String? = null,
+    val season: Int? = null,
 )
 
 enum class BrowseKind(val path: String, val label: String) { GENRE("the-loai", "Thể loại"), COUNTRY("quoc-gia", "Quốc gia") }
@@ -463,9 +468,15 @@ object VsmovResolver {
 
     fun handles(url: String) = embedRe.containsMatchIn(url)
 
-    fun resolve(embed: String): String {
+    /** Link thẳng, không cần tải trang (VSMOV đang tắt ký URL) — giống auraflix, phát ngay được. */
+    fun direct(embed: String): String {
         val m = embedRe.find(embed) ?: return embed
-        val fallback = "${m.groupValues[1]}/stream/${m.groupValues[2]}/master.m3u8"
+        return "${m.groupValues[1]}/stream/${m.groupValues[2]}/master.m3u8"
+    }
+
+    fun resolve(embed: String): String {
+        if (!handles(embed)) return embed
+        val fallback = direct(embed)
         val html = try { Http.getText(embed) } catch (_: Exception) { return fallback }
         val signedOn = Regex("enableSignedUrl:\\s*true").containsMatchIn(html)
         val signed = Regex("signedMasterUrl:\\s*\"([^\"]+)\"").find(html)?.groupValues?.get(1)
@@ -484,17 +495,76 @@ object VsmovResolver {
  *   /embed/movie/{tmdb}            phim lẻ
  *   /embed/tv/{tmdb}/{mùa}/{tập}   phim bộ
  */
+/**
+ * NguonC — https://phim.nguonc.com/api (như auraflix dùng). Chỉ làm nguồn phát phụ:
+ * danh sách phim chậm (~3 giây, 10 phim/trang) nên không trộn vào trang chính.
+ * Tập chỉ có trang nhúng (embed*.streamc.xyz, cần Referer) -> phát bằng trình phát web.
+ */
+object NguoncSource {
+    private const val API = "https://phim.nguonc.com/api"
+    const val REFERER = "https://phim.nguonc.com/"
+
+    fun isEmbed(url: String) = Regex("^https?://[^/]*streamc\\.xyz/").containsMatchIn(url)
+
+    /** Nguồn phát của phim có mã TMDB [tmdb]: thử cùng slug, không có thì tìm theo tên gốc + năm. */
+    fun servers(slug: String, origin: String, year: Int?, tmdb: String): List<EpisodeServer> {
+        fun detail(sl: String): JSONObject? = try {
+            JSONObject(Http.getText("$API/film/${URLEncoder.encode(sl, "UTF-8").replace("+", "%20")}")).optJSONObject("movie")
+        } catch (_: Exception) { null }
+        fun matches(m: JSONObject?) = m != null && m.optJSONObject("tmdb")?.optString("id") == tmdb
+        val m = detail(slug).takeIf(::matches) ?: run {
+            val res = JSONObject(Http.getText("$API/films/search?keyword=${URLEncoder.encode(origin, "UTF-8")}"))
+            val items = res.optJSONArray("items") ?: return emptyList()
+            (0 until items.length()).asSequence().mapNotNull { items.optJSONObject(it) }
+                .filter { it.optString("original_name").equals(origin, true) && (year == null || it.optInt("year") == year) }
+                .take(3).mapNotNull { detail(it.optString("slug")) }.firstOrNull(::matches)
+        } ?: return emptyList()
+        val eps = m.optJSONArray("episodes") ?: return emptyList()
+        return (0 until eps.length()).mapNotNull { i ->
+            val sv = eps.optJSONObject(i) ?: return@mapNotNull null
+            val items = sv.optJSONArray("items") ?: return@mapNotNull null
+            val list = (0 until items.length()).mapNotNull { j ->
+                val e = items.optJSONObject(j) ?: return@mapNotNull null
+                val url = e.optString("embed").takeIf { it.startsWith("http") } ?: return@mapNotNull null
+                val n = e.optString("name").ifBlank { "${j + 1}" }
+                Episode(if (n.all(Char::isDigit)) "Tập $n" else n, url, EpType.WEB, referer = REFERER)
+            }
+            val name = sv.optString("server_name").replace(Regex("\\s+"), " ").trim().ifEmpty { "Nguồn ${i + 1}" }
+            if (list.isEmpty()) null else EpisodeServer("NguonC · $name", list)
+        }
+    }
+}
+
 object BingeApi {
     private const val BASE = "https://bingeapi.st/embed"
     /** Phụ đề tiếng Việt (lấy thêm từ OpenSubtitles nếu server không có), giao diện tối, app tự lo chuyển tập. */
     private const val OPTS = "sub_lang=vie&sub_os=1&theme=dark&episodes=0&next=0&autonext=0"
 
+    /**
+     * Nhiều mạng ở VN chặn bingeapi.st (ngắt ngay lúc bắt tay SSL) -> nguồn hiện ra nhưng không phát được.
+     * shortcut: thử kết nối 1 lần mỗi lần mở app, lỗi thì ẩn nguồn tới khi mở lại app.
+     */
+    private val probe = lazy {
+        try {
+            (java.net.URL(BASE).openConnection() as java.net.HttpURLConnection).run {
+                connectTimeout = 4_000; readTimeout = 4_000; requestMethod = "HEAD"
+                setRequestProperty("User-Agent", Http.UA)
+                responseCode; disconnect(); true
+            }
+        } catch (_: Exception) { false }
+    }
+
     fun movieUrl(tmdb: String) = "$BASE/movie/$tmdb?$OPTS"
     fun tvUrl(tmdb: String, season: Int, ep: Int) = "$BASE/tv/$tmdb/$season/$ep?$OPTS"
 
     /** Dựng server BingeAPI từ khối "tmdb" của phim; số tập lấy theo server đầu tiên. */
-    fun server(tmdb: JSONObject, ref: List<Episode>?): EpisodeServer? {
+    /** Thử kết nối sẵn (luồng nền) để lúc mở phim không phải chờ. */
+    fun warm() { probe.value }
+
+    /** [wait] = false: chưa thử xong thì bỏ qua luôn, không chờ. */
+    fun server(tmdb: JSONObject, ref: List<Episode>?, wait: Boolean = true): EpisodeServer? {
         val id = tmdb.optString("id").trim().takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: return null
+        if (!(if (wait) probe.value else probe.isInitialized() && probe.value)) return null
         val name = "BingeAPI · phụ đề"
         return when (tmdb.optString("type")) {
             "movie" -> EpisodeServer(name, listOf(Episode("Full", movieUrl(id), EpType.WEB)))
@@ -675,17 +745,71 @@ object CatalogSource {
         return out
     }
 
-    fun detail(id: String): MovieDetail {
-        // 1. Hỏi cùng slug ở mọi nguồn (song song)
-        val found = each(sources.map { src -> { src to (try { src.raw(id) } catch (_: Exception) { null }) } })
-            .toMap().toMutableMap()
-        val primary = sources.firstNotNullOfOrNull { found[it] } ?: throw IOException("Không tìm thấy phim")
-        // 2. Nguồn chưa có (slug khác): tìm theo tên gốc + mã TMDB
-        val tm = primary.json.optJSONObject("tmdb")?.optString("id")?.takeIf { it.isNotBlank() }
-        val origin = primary.json.optString("origin_name").ifBlank { primary.movie.title }
-        if (tm != null) sources.filter { found[it] == null }.forEach { src ->
-            found[src] = try { src.findSlug(origin, tm)?.let { src.raw(it) } } catch (_: Exception) { null }
-        }
+    /**
+     * Chi tiết phim tải theo 2 bước (giống auraflix): [quick] = các nguồn có cùng slug, hiện ngay;
+     * [full] = thêm nguồn phải tìm theo tên gốc + mã TMDB và BingeAPI, về sau thì bổ sung.
+     */
+    class DetailLoad(val quick: Future<MovieDetail>, val full: Future<MovieDetail>) {
+        val at = System.currentTimeMillis()
+        fun failed() = quick.isDone && runCatching { quick.get() }.isFailure
+    }
+
+    private class Found(
+        val raws: Map<OphimLikeSource, OphimLikeSource.Raw?>,
+        val primary: OphimLikeSource.Raw,
+        val nguonc: List<EpisodeServer> = emptyList(),
+    )
+
+    /** Chỉ chờ mạng (không tính toán nặng) nên cho luồng tuỳ ý; lượt tải sẵn đã được giãn ra ở giao diện. */
+    private val detailExec = Executors.newCachedThreadPool()
+    /** Chi tiết đã / đang tải, nhớ 30 phim gần nhất trong 10 phút (tập mới vẫn kịp cập nhật). */
+    private val loads = object : LinkedHashMap<String, DetailLoad>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DetailLoad>?) = size > 30
+    }
+
+    init { detailExec.execute { BingeApi.warm() } }
+
+    /** Bắt đầu tải (hoặc lấy lại lượt đã tải) chi tiết phim [id]. Gọi khi focus thẻ để tải sẵn. */
+    fun load(id: String): DetailLoad = synchronized(loads) {
+        loads[id]?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000 && !it.failed() }?.let { return it }
+        val found = detailExec.submit(Callable { find(id) })
+        DetailLoad(
+            detailExec.submit(Callable { build(await(found), quick = true) }),
+            detailExec.submit(Callable { build(more(await(found)), quick = false) }),
+        ).also { loads[id] = it }
+    }
+
+    /** Chờ kết quả, trả lỗi gốc (vd [HiddenAdultException]) thay vì lỗi bọc của Future. */
+    fun <T> await(f: Future<T>): T = try { f.get() } catch (e: ExecutionException) {
+        var c: Throwable = e
+        while (c is ExecutionException && c.cause != null) c = c.cause!!
+        throw c
+    }
+
+    /** 1. Hỏi cùng slug ở mọi nguồn (song song). */
+    private fun find(id: String): Found {
+        val raws = each(sources.map { src -> { src to (try { src.raw(id) } catch (_: Exception) { null }) } }).toMap()
+        val primary = sources.firstNotNullOfOrNull { raws[it] } ?: throw IOException("Không tìm thấy phim")
+        return Found(raws, primary)
+    }
+
+    /** 2. Nguồn chưa có (slug khác): tìm theo tên gốc + mã TMDB (song song). */
+    private fun more(f: Found): Found {
+        val tm = f.primary.json.optJSONObject("tmdb")?.optString("id")?.takeIf { it.isNotBlank() } ?: return f
+        val origin = f.primary.json.optString("origin_name").ifBlank { f.primary.movie.title }
+        val missing = sources.filter { f.raws[it] == null }
+        val slug = f.primary.json.optString("slug")
+        // NguonC chạy song song với việc tìm ở các nguồn còn thiếu
+        val nc = pool.submit(Callable { try { NguoncSource.servers(slug, origin, f.primary.movie.year, tm) } catch (_: Exception) { emptyList() } })
+        val extra = if (missing.isEmpty()) emptyList()
+        else each(missing.map { src -> { src to (try { src.findSlug(origin, tm)?.let { src.raw(it) } } catch (_: Exception) { null }) } })
+        val ncServers = try { nc.get(30, TimeUnit.SECONDS) } catch (_: Exception) { emptyList() }
+        return Found(f.raws + extra.toMap(), f.primary, ncServers)
+    }
+
+    private fun build(f: Found, quick: Boolean): MovieDetail {
+        val found = f.raws
+        val primary = f.primary
         // 3. Ẩn 18+: xét thông tin của mọi nguồn (KKPhim có thể loại, VSMOV có từ khoá)
         if (Prefs.hideAdult) found.values.filterNotNull().firstOrNull { AdultFilter.isAdult(it.json) }?.let {
             found.values.filterNotNull().forEach { r -> AdultFilter.remember(r.json) }
@@ -694,10 +818,14 @@ object CatalogSource {
         // 4. Danh sách nguồn phát: "KKPhim · Vietsub", "VSMOV · Vietsub #1", … + BingeAPI
         val servers = ArrayList<EpisodeServer>()
         for (src in sources) found[src]?.servers?.forEach { servers.add(EpisodeServer("${src.name} · ${it.name}", it.episodes)) }
-        primary.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes) }?.let { servers.add(it) }
+        servers.addAll(f.nguonc)
+        primary.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes, wait = !quick) }?.let { servers.add(it) }
         val desc = sources.firstNotNullOfOrNull { s -> found[s]?.let { s.description(it.json) }?.takeIf { it.isNotBlank() } }.orEmpty()
         val src0 = sources.first { found[it] === primary }
         val related = sources.firstNotNullOfOrNull { s -> found[s]?.let { s.related(it.json) } }
-        return MovieDetail(primary.movie, desc, src0.meta(primary.json, primary.movie), servers, related)
+        val imdb = sources.firstNotNullOfOrNull { s -> found[s]?.json?.optJSONObject("imdb")?.optString("id")?.takeIf { it.startsWith("tt") } }
+        val tmdb = primary.json.optJSONObject("tmdb")
+        val season = if (tmdb?.optString("type") == "tv") tmdb.optInt("season", 1).coerceAtLeast(1) else null
+        return MovieDetail(primary.movie, desc, src0.meta(primary.json, primary.movie), servers, related, imdb, season)
     }
 }

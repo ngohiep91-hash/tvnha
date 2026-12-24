@@ -24,6 +24,9 @@ object PlaySession {
     var movieTitle: String = ""
     var servers: List<EpisodeServer> = emptyList()
     var server = 0
+    /** Mã IMDb + mùa của phim đang xem (tìm phụ đề); null = không rõ. */
+    var imdb: String? = null
+    var season: Int? = null
     /** Kênh IPTV: tên nhóm kênh đang xem (tiêu đề bảng danh sách kênh trong trình phát). */
     var listName: String = ""
 

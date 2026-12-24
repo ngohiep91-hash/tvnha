@@ -110,6 +110,7 @@
       if (node.adBreakHeartbeatParams) delete node.adBreakHeartbeatParams;
     }
     for (var k in node) {
+      if (SKIP[k]) continue;
       if (Object.prototype.hasOwnProperty.call(node, k)) {
         var v = node[k];
         if (v && typeof v === 'object') clean(v, depth + 1);
@@ -122,12 +123,21 @@
     return r;
   }
 
+  // Nhánh lớn không bao giờ chứa quảng cáo / Shorts: không duyệt cho đỡ tốn thời gian
+  var SKIP = { streamingData: 1, storyboards: 1, captions: 1, microformat: 1, frameworkUpdates: 1,
+    responseContext: 1, trackingParams: 1, attestation: 1, heartbeatParams: 1 };
+  // Có từ khoá mới cần duyệt cây (so chuỗi gốc rất nhanh, duyệt cây mới chậm)
+  var MARK = /adPlacements|adSlot|playerAds|adBreakHeartbeat|Masthead|promotedVideo|statementBanner|reel|shortsLockup|SHORT/;
+
   if (cfg.adBlock || cfg.hideShorts) {
     var origParse = JSON.parse;
-    JSON.parse = function () { return safeClean(origParse.apply(this, arguments)); };
-    if (window.Response && Response.prototype.json) {
-      var origJson = Response.prototype.json;
-      Response.prototype.json = function () { return origJson.apply(this, arguments).then(safeClean); };
+    JSON.parse = function (text) {
+      var r = origParse.apply(this, arguments);
+      return (typeof text === 'string' && text.length > 200 && MARK.test(text)) ? safeClean(r) : r;
+    };
+    if (window.Response && Response.prototype.text) {
+      // Đọc chữ rồi qua JSON.parse ở trên -> cũng được kiểm tra từ khoá trước
+      Response.prototype.json = function () { return this.text().then(function (t) { return JSON.parse(t); }); };
     }
   }
 
