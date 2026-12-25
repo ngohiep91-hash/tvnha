@@ -20,6 +20,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
@@ -42,6 +43,11 @@ class YouTubeActivity : Activity() {
     private var customView: View? = null
     private var customCallback: WebChromeClient.CustomViewCallback? = null
     private lateinit var loader: Loader
+
+    /** Đọc sẵn một lần: shouldInterceptRequest chạy ở luồng khác, không đọc Prefs mỗi yêu cầu. */
+    private val adBlock = Prefs.adBlock
+    /** Số yêu cầu quảng cáo đã chặn trong lần mở này (hiện trong menu để biết bộ chặn đang chạy). */
+    private val blocked = java.util.concurrent.atomic.AtomicInteger()
 
     private val homeUrl get() = if (isTv) "https://www.youtube.com/tv" else "https://m.youtube.com"
 
@@ -92,6 +98,13 @@ class YouTubeActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) = loader.set(false)
+
+            // Chặn quảng cáo / theo dõi ngay từ mạng: không tải nên trang nhẹ hơn (chạy ở luồng mạng của WebView)
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (!adBlock || !isAdRequest(request.url)) return null
+                blocked.incrementAndGet()
+                return WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = handleNav(request.url)
 
@@ -174,6 +187,18 @@ class YouTubeActivity : Activity() {
     private fun isAllowedInApp(host: String?) =
         hostIs(host, "youtube.com", "youtu.be", "google.com", "google.com.vn", "gstatic.com", "googleusercontent.com", "googlevideo.com")
 
+    /**
+     * Yêu cầu quảng cáo / đo quảng cáo (giống danh sách của uBlock, chỉ giữ mục chắc chắn không làm hỏng YouTube):
+     * máy chủ quảng cáo của Google, và các đường dẫn quảng cáo trên youtube.com.
+     */
+    private fun isAdRequest(u: Uri): Boolean {
+        val host = u.host?.lowercase() ?: return false
+        if (AD_HOSTS.any { host == it || host.endsWith(".$it") }) return true
+        if (!hostIs(host, "youtube.com")) return false
+        val path = u.path.orEmpty()
+        return AD_PATHS.any { path.startsWith(it) }
+    }
+
     private fun buildScript(): String {
         val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts}," +
             "sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality},tv:$isTv};"
@@ -251,6 +276,7 @@ class YouTubeActivity : Activity() {
             "Chỉ nghe tiếng (tắt hình)", "Tải lại trang", "Về trang chủ YouTube", "Thoát YouTube",
         )
         AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
+            .apply { if (adBlock) setTitle("Đã chặn ${blocked.get()} yêu cầu quảng cáo") }
             .setItems(items.toTypedArray()) { _, which ->
                 when (which - if (voice) 1 else 0) {
                     -1 -> startVoiceSearch()
@@ -286,6 +312,17 @@ class YouTubeActivity : Activity() {
         web.stopLoading()
         web.destroy()
         super.onDestroy()
+    }
+
+    private companion object {
+        val AD_HOSTS = listOf(
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com",
+            "imasdk.googleapis.com", "google-analytics.com",
+        )
+        val AD_PATHS = listOf(
+            "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/pcs/activeview",
+            "/youtubei/v1/player/ad_break",
+        )
     }
 
     private inner class LoadBridge {
