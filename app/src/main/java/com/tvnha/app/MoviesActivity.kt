@@ -31,6 +31,7 @@ class MoviesActivity : Activity() {
     private lateinit var rv: RecyclerView
     private lateinit var heroArt: View
     private lateinit var backdrop: ImageView
+    private lateinit var backdropBlur: ImageView
     private lateinit var empty: View
     private lateinit var emptyText: TextView
 
@@ -103,6 +104,7 @@ class MoviesActivity : Activity() {
         rv = findViewById(R.id.rows)
         heroArt = findViewById(R.id.hero_art)
         backdrop = findViewById(R.id.backdrop)
+        backdropBlur = findViewById(R.id.backdrop_blur)
         empty = findViewById(R.id.empty)
         emptyText = findViewById(R.id.empty_text)
 
@@ -465,7 +467,11 @@ class MoviesActivity : Activity() {
         backdrop.animate().cancel()
         backdrop.animate().alpha(0f).setDuration(if (force) 0L else 160L).withEndAction {
             ImageLoader.load(backdrop, url, 960, m.backdropFallback ?: m.posterFallback)
-            backdrop.animate().alpha(1f).setDuration(420).start()
+            // Ảnh thu cực nhỏ rồi phóng to = nền nhoè cùng màu ảnh (chạy cả Android cũ, không cần RenderEffect)
+            ImageLoader.load(backdropBlur, url, 48, m.backdropFallback ?: m.posterFallback)
+            // Như moflix: ảnh mới trượt nhẹ sang trái (5% bề ngang) và hiện dần trong 0,5 giây
+            backdrop.translationX = backdrop.width * 0.05f
+            backdrop.animate().alpha(1f).translationX(0f).setDuration(500).setInterpolator(Ui.focusEase).start()
         }.start()
         prefetchHero()
     }
@@ -496,6 +502,31 @@ class MoviesActivity : Activity() {
         h.desc.visibility = if (m.summary.isNullOrBlank()) View.GONE else View.VISIBLE
         h.play.text = if (MovieLibrary.progressOf(m.id) != null) "▶  Xem tiếp" else "▶  Xem ngay"
         h.fav.text = if (MovieLibrary.isFavorite(m.id)) "✓" else "＋"
+        // Màn ngang: hàng ảnh nhỏ các phim nổi bật (phim đang hiện viền trắng, to hơn); màn dọc: chấm trang
+        val useThumbs = resources.getBoolean(R.bool.pv_hero_thumbs) && featured.size > 1
+        h.thumbs.visibility = if (useThumbs) View.VISIBLE else View.GONE
+        if (useThumbs) {
+            val ids = featured.map { it.id }
+            if (h.thumbs.tag != ids) {
+                h.thumbs.tag = ids
+                h.thumbs.removeAllViews()
+                featured.forEach { f ->
+                    h.thumbs.addView(ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setBackgroundResource(R.drawable.pv_thumb_bg)
+                        setPadding(dp(2), dp(2), dp(2), dp(2))
+                        outlineProvider = ViewOutlineProvider.BACKGROUND; clipToOutline = true
+                        ImageLoader.load(this, f.backdrop ?: f.poster, 160, f.backdropFallback ?: f.posterFallback)
+                    }, LinearLayout.LayoutParams(dp(64), dp(40)).apply { marginStart = dp(6) })
+                }
+            }
+            for (i in 0 until h.thumbs.childCount) {
+                val t = h.thumbs.getChildAt(i)
+                val on = i == heroIndex
+                t.isSelected = on
+                t.animate().scaleX(if (on) 1f else 0.92f).scaleY(if (on) 1f else 0.92f).alpha(if (on) 1f else 0.6f).setDuration(250).start()
+            }
+        }
         // Chấm trang: chấm đang hiện dài hơn
         if (h.dots.childCount != featured.size) {
             h.dots.removeAllViews()
@@ -504,13 +535,17 @@ class MoviesActivity : Activity() {
                     LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(6) })
             }
         }
-        h.dots.visibility = if (featured.size > 1) View.VISIBLE else View.GONE
+        h.dots.visibility = if (featured.size > 1 && !useThumbs) View.VISIBLE else View.GONE
         for (i in 0 until h.dots.childCount) {
             val d = h.dots.getChildAt(i)
             d.isSelected = i == heroIndex
             d.layoutParams = d.layoutParams.apply { width = dp(if (i == heroIndex) 18 else 6) }
         }
-        if (fade) for (v in listOf(h.title, h.meta, h.desc)) { v.alpha = 0f; v.animate().alpha(1f).setDuration(320).start() }
+        // Như moflix: chữ + nút trượt từ trái vào 50dp và hiện dần trong 0,5 giây
+        if (fade) for (v in listOf(h.kicker, h.title, h.meta, h.desc, h.play.parent as View)) {
+            v.alpha = 0f; v.translationX = -dp(50).toFloat()
+            v.animate().alpha(1f).translationX(0f).setDuration(500).setInterpolator(Ui.focusEase).start()
+        }
     }
 
     // ------------------------------------------------------------------ thanh menu
@@ -755,6 +790,7 @@ class MoviesActivity : Activity() {
         val info: TextView = v.findViewById(R.id.btn_info)
         val fav: TextView = v.findViewById(R.id.btn_fav)
         val dots: LinearLayout = v.findViewById(R.id.dots)
+        val thumbs: LinearLayout = v.findViewById(R.id.thumbs)
         val pageTitle: TextView = v.findViewById(R.id.page_title)
         val pageSub: TextView = v.findViewById(R.id.page_sub)
 

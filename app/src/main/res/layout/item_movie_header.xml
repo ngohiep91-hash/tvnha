@@ -41,6 +41,9 @@
         </LinearLayout>
         <LinearLayout android:id="@+id/dots" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="14dp" android:orientation="horizontal" />
+        <!-- Màn ngang: hàng ảnh nhỏ các phim nổi bật ở góc phải (thay chấm trang), phim đang hiện viền trắng -->
+        <LinearLayout android:id="@+id/thumbs" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_gravity="end" android:layout_marginTop="-36dp" android:orientation="horizontal" android:visibility="gone" />
     </LinearLayout>
 
     <!-- Lưới phim (một mục menu / kết quả tìm): tiêu đề lớn thay cho banner -->

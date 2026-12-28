@@ -1,0 +1,2 @@
+<!-- Lớp chấm lưới mờ phủ lên banner (như moflix) -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/pv_dot_px" android:tileMode="repeat" />

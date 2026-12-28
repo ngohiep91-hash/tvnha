@@ -10,7 +10,8 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 /**
- * Tên phim + ảnh (poster, ảnh nền) lấy từ TMDB thay cho của nguồn phim: tên tiếng Việt, chưa có bản Việt thì tên gốc.
+ * Tên phim + ảnh (poster, ảnh nền) lấy từ TMDB thay cho của nguồn phim. Tên: chỉ khi TMDB có bản tiếng Việt;
+ * không có thì giữ tên tiếng Việt của nguồn (tên gốc của phim Trung/Ấn hiện ra chữ Hán/Tamil, khó đọc — đã thử trên TV).
  * Khoá API gắn lúc build (secret TMDB_API_KEY trên GitHub); không có khoá thì giữ nguyên như cũ.
  * Mỗi phim gọi 1 lần rồi nhớ trên máy, lần sau hiện ngay.
  */
@@ -20,14 +21,19 @@ object Tmdb {
     /** Đánh dấu "TMDB không có phim này" trong bộ nhớ, khỏi hỏi lại. */
     private const val NONE = "-"
 
-    class Info(val title: String, val poster: String?, val backdrop: String?)
+    /** [title] = tên tiếng Việt trên TMDB (null = TMDB chưa có, giữ tên của nguồn). */
+    class Info(val title: String?, val poster: String?, val backdrop: String?)
 
     private lateinit var sp: SharedPreferences
     private val pool = Executors.newFixedThreadPool(8)
     /** Lượt đang hỏi: nhiều hàng cùng có một phim thì chỉ hỏi một lần. */
     private val pending = ConcurrentHashMap<String, Future<Info?>>()
 
-    fun init(c: Context) { sp = c.getSharedPreferences("tmdb", Context.MODE_PRIVATE) }
+    // "tmdb2": bản 1.0.17 đã lưu tên gốc (chữ Hán/Tamil) -> bỏ bộ nhớ cũ, hỏi lại theo cách mới
+    fun init(c: Context) {
+        c.deleteSharedPreferences("tmdb")
+        sp = c.getSharedPreferences("tmdb2", Context.MODE_PRIVATE)
+    }
 
     private val enabled get() = BuildConfig.TMDB_KEY.isNotEmpty()
 
@@ -46,7 +52,7 @@ object Tmdb {
     private fun decode(s: String): Info? {
         if (s == NONE) return null
         val p = s.split('\u0001')
-        return Info(p[0], p.getOrNull(1)?.ifEmpty { null }, p.getOrNull(2)?.ifEmpty { null })
+        return Info(p[0].ifEmpty { null }, p.getOrNull(1)?.ifEmpty { null }, p.getOrNull(2)?.ifEmpty { null })
     }
 
     /** Hỏi TMDB một phim; lỗi mạng thì không nhớ (lần sau hỏi lại), không có phim thì nhớ là không có. */
@@ -59,15 +65,14 @@ object Tmdb {
             return null
         }
         val field = if (type == "movie") "title" else "name"
-        // Có bản dịch tiếng Việt thì dùng; không có thì TMDB trả tên tiếng Anh -> dùng tên gốc thay vào
+        // Chỉ nhận bản dịch tiếng Việt (trường "title" khi thiếu bản Việt là tên tiếng Anh, không dùng)
         val tr = json.optJSONObject("translations")?.optJSONArray("translations")
         val vi = (0 until (tr?.length() ?: 0)).mapNotNull { tr?.optJSONObject(it) }
-            .firstOrNull { it.optString("iso_639_1") == "vi" }?.optJSONObject("data")?.optString(field)?.trim()
-        val title = vi?.takeIf { it.isNotEmpty() } ?: json.optString("original_$field").trim().ifEmpty { json.optString(field).trim() }
-        if (title.isEmpty()) { sp.edit().putString(k, NONE).apply(); return null }
+            .firstOrNull { it.optString("iso_639_1") == "vi" }?.optJSONObject("data")?.optString(field)?.trim()?.ifEmpty { null }
         fun img(path: String, size: String) = json.optString(path).takeIf { it.startsWith("/") }?.let { "$IMG/$size$it" }
-        val info = Info(title, img("poster_path", "w342"), img("backdrop_path", "w780"))
-        sp.edit().putString(k, listOf(info.title, info.poster.orEmpty(), info.backdrop.orEmpty()).joinToString("\u0001")).apply()
+        val info = Info(vi, img("poster_path", "w342"), img("backdrop_path", "w780"))
+        if (info.title == null && info.poster == null && info.backdrop == null) { sp.edit().putString(k, NONE).apply(); return null }
+        sp.edit().putString(k, listOf(info.title.orEmpty(), info.poster.orEmpty(), info.backdrop.orEmpty()).joinToString("\u0001")).apply()
         return info
     }
 
@@ -91,7 +96,7 @@ object Tmdb {
             val (type, id) = m.tmdbKey?.let(::parse) ?: return@map m
             val info = cached("$type:$id") ?: return@map m
             m.copy(
-                title = info.title,
+                title = info.title ?: m.title,
                 poster = info.poster ?: m.poster, posterFallback = if (info.poster != null) m.poster else m.posterFallback,
                 backdrop = info.backdrop ?: m.backdrop, backdropFallback = if (info.backdrop != null) m.backdrop else m.backdropFallback,
             )

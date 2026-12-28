@@ -1,0 +1,5 @@
+<!-- Ảnh nhỏ phim nổi bật trên banner: phim đang hiện viền trắng, các phim khác viền mờ -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true"><shape><stroke android:width="2dp" android:color="#FFFFFF" /><corners android:radius="7dp" /></shape></item>
+    <item><shape><stroke android:width="2dp" android:color="#24FFFFFF" /><corners android:radius="7dp" /></shape></item>
+</selector>

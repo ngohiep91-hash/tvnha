@@ -5,8 +5,13 @@
 
     <!-- Ảnh banner: trượt lên theo danh sách, các hàng phim đè lên phần dưới đã tan màu -->
     <FrameLayout android:id="@+id/hero_art" android:layout_width="match_parent" android:layout_height="@dimen/pv_hero_img">
-        <ImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="match_parent"
+        <!-- Nền: chính ảnh banner thu rất nhỏ rồi phóng to (tự nhoè), màu ảnh lan ra cả vùng -->
+        <ImageView android:id="@+id/backdrop_blur" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:alpha="0.35" android:scaleType="centerCrop" />
+        <!-- Ảnh banner mờ dần bốn mép; trượt nhẹ + hiện dần khi đổi phim -->
+        <com.tvnha.app.FadeImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="match_parent"
             android:scaleType="centerCrop" />
+        <View android:layout_width="match_parent" android:layout_height="match_parent" android:alpha="0.2" android:background="@drawable/pv_dotted" />
         <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/pv_hero_fade" />
         <View android:layout_width="match_parent" android:layout_height="110dp" android:background="@drawable/pv_top_scrim" />
     </FrameLayout>

@@ -1,0 +1,4 @@
+<resources>
+    <!-- Banner phim: màn ngang dùng hàng ảnh nhỏ, màn dọc (điện thoại) không đủ chỗ nên dùng chấm -->
+    <bool name="pv_hero_thumbs">true</bool>
+</resources>
