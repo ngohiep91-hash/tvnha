@@ -19,7 +19,11 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         bind(R.id.card_youtube, YouTubeActivity::class.java)
         findViewById<View>(R.id.card_music).let { v ->
-            v.setOnClickListener { startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_MUSIC, true)) }
+            // Tivi: màn nhạc riêng điều khiển bằng remote; điện thoại: music.youtube.com (bản di động dùng tốt)
+            v.setOnClickListener {
+                startActivity(if (Device.isTv(this)) Intent(this, MusicActivity::class.java)
+                else Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_MUSIC, true))
+            }
             Ui.focusScale(v)
         }
         bind(R.id.card_iptv, IptvActivity::class.java)

@@ -257,7 +257,10 @@ class PlayerActivity : Activity() {
             showOsd("${idx + 1}/${list.size}   ${ch.name}\nĐang tải…")
             Bg.run({ Yt.resolve(ch.url) }) { r ->
                 if (isFinishing || gen != playGen) return@run
-                r.onSuccess { start(ch, it.url, idx, list.size, it.audio) }.onFailure {
+                r.onSuccess {
+                    start(ch, it.url, idx, list.size, it.audio)
+                    (ch.logo ?: it.thumb)?.let { t -> showArtwork(t, gen) }
+                }.onFailure {
                     loader.set(false)
                     error.text = "Không mở được video YouTube này\n${it.message ?: ""}\n\n" +
                         if (list.size > 1) "Dùng nút ⏮ ⏭ để xem video khác" else "Bấm Quay lại để chọn video khác"
@@ -278,6 +281,15 @@ class PlayerActivity : Activity() {
         }
         start(ch, ch.url, idx, list.size)
         if (panelOpen) chAdapter.notifyDataSetChanged()
+    }
+
+    /** Nhạc (chỉ có tiếng): hiện ảnh bìa bài hát giữa màn hình thay vì màn đen. */
+    private fun showArtwork(url: String, gen: Int) {
+        Bg.run({ Http.getBytes(url) }) { r ->
+            if (isFinishing || gen != playGen) return@run
+            val bmp = r.getOrNull()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return@run
+            view.defaultArtwork = android.graphics.drawable.BitmapDrawable(resources, bmp)
+        }
     }
 
     /** Phát [url] (link thật) cho kênh/tập [ch]; vị trí xem tiếp vẫn nhớ theo ch.url. */

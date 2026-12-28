@@ -1,5 +1,6 @@
 package com.tvnha.app
 
+import org.schabi.newpipe.extractor.Image
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
@@ -9,6 +10,8 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.net.HttpURLConnection
@@ -33,7 +36,28 @@ object Yt {
      * [url] = link phát chính (HLS hoặc luồng hình); [audio] = luồng tiếng riêng phải ghép (null = đã có tiếng);
      * [related] = video gợi ý (tên, link xem) để tự phát tiếp.
      */
-    class Resolved(val url: String, val audio: String?, val title: String, val related: List<Pair<String, String>>)
+    class Resolved(val url: String, val audio: String?, val title: String, val related: List<Pair<String, String>>, val thumb: String?)
+
+    /** Một bài trong danh sách nhạc (màn YouTube Music cho tivi). */
+    class Song(val title: String, val artist: String, val seconds: Long, val thumb: String?, val url: String)
+
+    /** Ảnh to nhất; ảnh vuông của YouTube Music chỉ 120px nhưng đổi được cỡ trong link (=w120-h120). */
+    private fun bestThumb(list: List<Image>) =
+        list.maxByOrNull { it.height }?.url?.replace(Regex("=w\\d+-h\\d+"), "=w400-h400")
+
+    /**
+     * Tìm bài hát trên YouTube Music (~20 bài, 0,4–1 giây).
+     * shortcut: chỉ trang đầu, chưa tải thêm khi cuộn hết; thêm nếu cần danh sách dài hơn.
+     */
+    fun searchMusic(query: String): List<Song> {
+        init()
+        val yt = ServiceList.YouTube
+        val res = SearchInfo.getInfo(yt, yt.searchQHFactory.fromQuery(query, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), ""))
+        return res.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
+            val id = videoId(item.url) ?: return@mapNotNull null
+            Song(item.name, item.uploaderName.orEmpty(), item.duration, bestThumb(item.thumbnails), watchUrl(id, true))
+        }
+    }
 
     @Volatile private var ready = false
 
@@ -78,7 +102,7 @@ object Yt {
         val related = info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
             videoId(item.url)?.let { item.name to watchUrl(it, music) }
         }.take(25)
-        val r = Resolved(main, extraAudio, info.name, related)
+        val r = Resolved(main, extraAudio, info.name, related, bestThumb(info.thumbnails))
         synchronized(cache) { cache[key] = System.currentTimeMillis() to r }
         return r
     }
