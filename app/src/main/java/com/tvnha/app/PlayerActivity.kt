@@ -22,6 +22,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -122,9 +123,16 @@ class PlayerActivity : Activity() {
             if (isTv) "▲ ▼ chọn kênh · OK để xem · ◀ hoặc Quay lại để đóng" else "Chạm vào kênh để xem · chạm ra ngoài để đóng"
         chBtn.setOnClickListener { openChannels() }
 
-        player = ExoPlayer.Builder(this).build()
+        player = ExoPlayer.Builder(this).apply {
+            // Kênh trực tiếp: có 1 giây dữ liệu là phát (mặc định 2,5 giây), chuyển kênh lên hình nhanh hơn;
+            // bộ đệm tối đa giữ mặc định để mạng chập chờn không giật
+            if (isLive) setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(
+                DefaultLoadControl.DEFAULT_MIN_BUFFER_MS, DefaultLoadControl.DEFAULT_MAX_BUFFER_MS, 1_000, 2_000).build())
+        }.build()
         // Phim: thanh điều khiển có nút ⏮ ⏭ để đổi tập
         view.player = if (PlaySession.movie) EpisodePlayer(player) else player
+        // IPTV trên tivi: không cần dừng / tua / chuyển tiếp — chỉ ▲ ▼ đổi kênh, OK / ◀ mở danh sách kênh
+        if (isTv && isLive) view.useController = false
         // Màn cảm ứng, IPTV: nút "Danh sách kênh" hiện / ẩn cùng thanh điều khiển
         if (!isTv && isLive && PlaySession.list.size > 1) {
             view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
