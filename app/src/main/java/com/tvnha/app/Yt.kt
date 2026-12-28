@@ -1,0 +1,110 @@
+package com.tvnha.app
+
+import org.schabi.newpipe.extractor.MediaFormat
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * YouTube / YouTube Music phát bằng ExoPlayer: NewPipeExtractor (như NewPipe, HongTV) đọc link thật của video,
+ * không qua trình phát web của YouTube nên không có quảng cáo.
+ * Duyệt vẫn bằng giao diện YouTube trong WebView (YouTubeActivity); bấm vào video thì chuyển sang đây.
+ */
+object Yt {
+    private val idRe = Regex("(?:[?&]v=|youtu\\.be/|/shorts/)([\\w-]{11})")
+
+    fun videoId(url: String) = idRe.find(url)?.groupValues?.get(1)
+    fun watchUrl(id: String, music: Boolean) = (if (music) "https://music.youtube.com" else "https://www.youtube.com") + "/watch?v=$id"
+    fun isMusic(url: String) = url.startsWith("https://music.youtube.com/")
+
+    /** Tập / kênh trong trình phát là video YouTube cần đọc link thật trước khi phát. */
+    fun handles(url: String) = (url.startsWith("https://www.youtube.com/watch?") || isMusic(url)) && videoId(url) != null
+
+    /**
+     * [url] = link phát chính (HLS hoặc luồng hình); [audio] = luồng tiếng riêng phải ghép (null = đã có tiếng);
+     * [related] = video gợi ý (tên, link xem) để tự phát tiếp.
+     */
+    class Resolved(val url: String, val audio: String?, val title: String, val related: List<Pair<String, String>>)
+
+    @Volatile private var ready = false
+
+    private fun init() {
+        if (ready) return
+        synchronized(this) {
+            if (!ready) { NewPipe.init(Dl, Localization("vi", "VN"), ContentCountry("VN")); ready = true }
+        }
+    }
+
+    /** Link YouTube có hạn ~6 giờ: nhớ 20 phút để màn duyệt đọc trước, trình phát dùng lại ngay. */
+    private val cache = object : LinkedHashMap<String, Pair<Long, Resolved>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, Resolved>>?) = size > 20
+    }
+
+    /** Đọc link thật (chạy ở luồng nền, ~1 giây). Nhạc: chỉ lấy tiếng cho nhẹ. */
+    fun resolve(url: String): Resolved {
+        val id = videoId(url) ?: throw IllegalArgumentException("Link YouTube không hợp lệ")
+        val music = isMusic(url)
+        val key = "$music|$id"
+        synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < 20 * 60_000 }?.let { return it.second } }
+        init()
+        val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl(id, false))
+        val audio = info.audioStreams.filter { it.isUrl && it.format == MediaFormat.M4A }.maxByOrNull { it.averageBitrate }?.content
+        val (main, extraAudio) = when {
+            music && audio != null -> audio to null
+            info.hlsUrl.isNotEmpty() -> info.hlsUrl to null
+            else -> {
+                // Không có HLS: ghép luồng hình H.264 (≤ 1080p, máy nào cũng giải mã được) với luồng tiếng
+                val video = info.videoOnlyStreams
+                    .filter { it.isUrl && it.format == MediaFormat.MPEG_4 && it.codec.orEmpty().startsWith("avc1") && it.height in 1..1080 }
+                    .maxByOrNull { it.height }?.content
+                val muxed = info.videoStreams.filter { it.isUrl }.maxByOrNull { it.height }?.content
+                when {
+                    video != null && audio != null -> video to audio
+                    muxed != null -> muxed to null
+                    audio != null -> audio to null
+                    else -> throw IllegalStateException("Video này không có luồng phát được")
+                }
+            }
+        }
+        val related = info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
+            videoId(item.url)?.let { item.name to watchUrl(it, music) }
+        }.take(25)
+        val r = Resolved(main, extraAudio, info.name, related)
+        synchronized(cache) { cache[key] = System.currentTimeMillis() to r }
+        return r
+    }
+
+    /** Cách NewPipeExtractor gọi mạng: dùng HttpURLConnection có sẵn, không thêm thư viện. */
+    private object Dl : Downloader() {
+        private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
+        override fun execute(request: Request): Response {
+            val c = URL(request.url()).openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = request.httpMethod()
+                c.connectTimeout = 15_000
+                c.readTimeout = 20_000
+                c.useCaches = false
+                c.setRequestProperty("User-Agent", UA)
+                request.headers().forEach { (k, vs) -> vs.forEach { c.addRequestProperty(k, it) } }
+                request.dataToSend()?.let { body -> c.doOutput = true; c.outputStream.use { it.write(body) } }
+                val code = c.responseCode
+                if (code == 429) throw ReCaptchaException("YouTube tạm chặn (quá nhiều yêu cầu)", request.url())
+                val stream = if (code >= 400) c.errorStream else c.inputStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                return Response(code, c.responseMessage, c.headerFields.filterKeys { it != null }, body, c.url.toString())
+            } finally {
+                c.disconnect()
+            }
+        }
+    }
+}

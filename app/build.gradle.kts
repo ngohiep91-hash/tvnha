@@ -43,8 +43,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // NewPipeExtractor dùng java.nio / java.time: máy Android < 13 cần desugaring
+        isCoreLibraryDesugaringEnabled = true
     }
-    kotlinOptions { jvmTarget = "17" }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -59,5 +60,10 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.core:core:1.13.1")   // FileProvider (tự cập nhật)
     implementation("androidx.webkit:webkit:1.12.1")
+    // YouTube / YouTube Music phát bằng ExoPlayer (giấy phép GPLv3: chỉ dùng trong nhà, không phát hành công khai)
+    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.27.2")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     testImplementation("junit:junit:4.13.2")
 }
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }

@@ -202,6 +202,23 @@
     }
   }
 
+  // ---------- Phát bằng trình phát của app (ExoPlayer, không quảng cáo) ----------
+  // Mở trang xem video -> báo app (app đọc link thật rồi mở trình phát); trong lúc đó giữ video web dừng.
+  // App không mở được thì gọi __tvnhaRelease() để video web phát như thường.
+  var nat = { id: null, hold: false };
+  function handOff(v) {
+    if (!cfg.native || !window.TVNhaLoad || !TVNhaLoad.watch) return;
+    var id = /watch/.test(location.href) ? currentVideoId() : null;
+    if (!id) { nat.id = null; nat.hold = false; return; }
+    if (id !== nat.id) { nat.id = id; nat.hold = true; TVNhaLoad.watch(id); }
+    if (nat.hold && v && !v.paused) v.pause();
+  }
+  window.__tvnhaRelease = function () {
+    nat.hold = false;
+    var v = document.querySelector('video');
+    if (v) { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  };
+
   setInterval(function () {
     // Bản di động: mở link Shorts thì chuyển sang trình phát thường
     if (!isTvUi && cfg.hideShorts) {
@@ -209,6 +226,7 @@
       if (sm) location.replace('/watch?v=' + sm[1]);
     }
     var v = document.querySelector('video');
+    try { handOff(v); } catch (e) {}
     if (!v) return;
     try { skipAdFallback(v); } catch (e) {}
     try { updateSponsor(v); } catch (e) {}

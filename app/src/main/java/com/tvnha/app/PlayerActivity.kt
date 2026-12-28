@@ -24,6 +24,7 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -43,6 +44,8 @@ class PlayerActivity : Activity() {
     /** Tập đang phát + link thật, để nạp lại khi thêm phụ đề. */
     private var curCh: Channel? = null
     private var curUrl = ""
+    /** Luồng tiếng riêng phải ghép với [curUrl] (YouTube không có HLS); null = đã có tiếng. */
+    private var curAudio: String? = null
     /** Phụ đề tải từ OpenSubtitles cho tập đang xem (null = không dùng). */
     private var subUri: Uri? = null
     private var okLongHandled = false
@@ -187,6 +190,7 @@ class PlayerActivity : Activity() {
         })
         play(PlaySession.index)
         if (PlaySession.list.size > 1) showOsd(osd.text.toString() + "\n" + when {
+            PlaySession.youtube -> "Hết video tự phát video gợi ý · nút ⏭ để chuyển"
             PlaySession.movie -> "Đổi tập: nút ⏮ ⏭ trên thanh điều khiển"
             isTv -> "▲ ▼ chuyển kênh  ·  OK mở danh sách kênh"
             else -> "Vuốt lên / xuống để chuyển kênh  ·  chạm màn hình để mở danh sách"
@@ -238,6 +242,22 @@ class PlayerActivity : Activity() {
             start(ch, VsmovResolver.direct(ch.url), idx, list.size)
             return
         }
+        // YouTube: đọc link thật qua NewPipeExtractor (luồng nền) rồi phát
+        if (Yt.handles(ch.url)) {
+            player.stop()
+            loader.set(true)
+            showOsd("${idx + 1}/${list.size}   ${ch.name}\nĐang tải…")
+            Bg.run({ Yt.resolve(ch.url) }) { r ->
+                if (isFinishing || gen != playGen) return@run
+                r.onSuccess { start(ch, it.url, idx, list.size, it.audio) }.onFailure {
+                    loader.set(false)
+                    error.text = "Không mở được video YouTube này\n${it.message ?: ""}\n\n" +
+                        if (list.size > 1) "Dùng nút ⏮ ⏭ để xem video khác" else "Bấm Quay lại để chọn video khác"
+                    error.visibility = View.VISIBLE
+                }
+            }
+            return
+        }
         if (VsmovResolver.handles(ch.url)) {
             player.stop()
             loader.set(true)
@@ -253,9 +273,10 @@ class PlayerActivity : Activity() {
     }
 
     /** Phát [url] (link thật) cho kênh/tập [ch]; vị trí xem tiếp vẫn nhớ theo ch.url. */
-    private fun start(ch: Channel, url: String, idx: Int, total: Int) {
+    private fun start(ch: Channel, url: String, idx: Int, total: Int, audio: String? = null) {
         curCh = ch
         curUrl = url
+        curAudio = audio
         val headers = HashMap<String, String>()
         ch.referer?.let { ref ->
             headers["Referer"] = ref
@@ -270,7 +291,7 @@ class PlayerActivity : Activity() {
             .setDefaultRequestProperties(headers)
 
         val item = MediaItem.Builder().setUri(url).apply {
-            if (url.contains(".m3u8", true) || ch.name.contains("[hls]", true)) setMimeType(MimeTypes.APPLICATION_M3U8)
+            if (url.contains(".m3u8", true) || url.contains("/api/manifest/hls_") || ch.name.contains("[hls]", true)) setMimeType(MimeTypes.APPLICATION_M3U8)
             subUri?.let {
                 setSubtitleConfigurations(listOf(MediaItem.SubtitleConfiguration.Builder(it)
                     .setMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage("vi")
@@ -281,7 +302,11 @@ class PlayerActivity : Activity() {
         // Phim: cắt thêm đoạn quảng cáo chèn trong playlist (KKPhim); IPTV giữ nguyên
         // DefaultDataSource: đọc được cả file phụ đề đã tải về máy (file://)
         val data = PngTsDataSource.Factory(DefaultDataSource.Factory(this, http)).let { if (PlaySession.movie) HlsAdCut.Source.Factory(it) else it }
-        player.setMediaSource(DefaultMediaSourceFactory(data).createMediaSource(item))
+        val factory = DefaultMediaSourceFactory(data)
+        val video = factory.createMediaSource(item)
+        player.setMediaSource(audio?.let { MergingMediaSource(video, factory.createMediaSource(MediaItem.fromUri(it))) } ?: video)
+        // YouTube có tới 4K VP9: giới hạn 1080p cho TV box yếu khỏi giật (vẫn chọn tay được trong menu Chất lượng)
+        if (PlaySession.youtube) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(1920, 1080).build()
         // Phim: xem tiếp từ chỗ đã dừng lần trước
         if (PlaySession.movie) WatchHistory.position(ch.url).takeIf { it > 0 }?.let { player.seekTo(it) }
         player.prepare()
@@ -322,7 +347,7 @@ class PlayerActivity : Activity() {
     /** Gọi mỗi 0,5 giây: hiện / ẩn nút "Bỏ qua giới thiệu" và thẻ "Tập tiếp theo". */
     private fun updateOverlays() {
         val state = player.playbackState
-        if (!PlaySession.movie || PlaySession.list.size < 2 || state == Player.STATE_IDLE || error.visibility == View.VISIBLE) {
+        if (!PlaySession.movie || PlaySession.youtube || PlaySession.list.size < 2 || state == Player.STATE_IDLE || error.visibility == View.VISIBLE) {
             hideOverlays(); return
         }
         val pos = player.currentPosition
@@ -467,7 +492,7 @@ class PlayerActivity : Activity() {
         val ch = curCh ?: return
         val pos = player.currentPosition
         subUri = uri
-        start(ch, curUrl, PlaySession.index, PlaySession.list.size)
+        start(ch, curUrl, PlaySession.index, PlaySession.list.size, curAudio)
         player.seekTo(pos)
     }
 

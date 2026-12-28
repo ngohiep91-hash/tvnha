@@ -49,7 +49,16 @@ class YouTubeActivity : Activity() {
     /** Số yêu cầu quảng cáo đã chặn trong lần mở này (hiện trong menu để biết bộ chặn đang chạy). */
     private val blocked = java.util.concurrent.atomic.AtomicInteger()
 
-    private val homeUrl get() = if (isTv) "https://www.youtube.com/tv" else "https://m.youtube.com"
+    /** Mở YouTube Music (music.youtube.com) thay vì YouTube. */
+    private val music by lazy { intent.getBooleanExtra(EXTRA_MUSIC, false) }
+    /** Video vừa không mở được bằng trình phát của app: để trình phát web của YouTube phát, đừng chặn lại. */
+    private var webOnlyId: String? = null
+
+    private val homeUrl get() = when {
+        music -> "https://music.youtube.com"
+        isTv -> "https://www.youtube.com/tv"
+        else -> "https://m.youtube.com"
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,7 +84,8 @@ class YouTubeActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             // Tivi giả làm thiết bị TV; điện thoại dùng User-Agent mặc định của WebView
-            if (isTv) userAgentString = Prefs.ytUserAgent
+            // YouTube Music không có bản cho TV: tivi dùng bản máy tính
+            if (isTv) userAgentString = if (music) DESKTOP_UA else Prefs.ytUserAgent
         }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
@@ -86,7 +96,7 @@ class YouTubeActivity : Activity() {
         script = buildScript()
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, script,
-                setOf("https://www.youtube.com", "https://youtube.com", "https://m.youtube.com"))
+                setOf("https://www.youtube.com", "https://youtube.com", "https://m.youtube.com", "https://music.youtube.com"))
             docStartInjected = true
         }
 
@@ -201,7 +211,7 @@ class YouTubeActivity : Activity() {
 
     private fun buildScript(): String {
         val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts}," +
-            "sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality},tv:$isTv};"
+            "sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality},tv:${isTv && !music},native:true};"
         val body = assets.open("yt_inject.js").bufferedReader().use { it.readText() }
         return cfg + "\n" + body
     }
@@ -314,19 +324,56 @@ class YouTubeActivity : Activity() {
         super.onDestroy()
     }
 
-    private companion object {
-        val AD_HOSTS = listOf(
+    companion object {
+        const val EXTRA_MUSIC = "music"
+        private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+        private val AD_HOSTS = listOf(
             "doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com",
             "imasdk.googleapis.com", "google-analytics.com",
         )
-        val AD_PATHS = listOf(
+        private val AD_PATHS = listOf(
             "/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/pcs/activeview",
             "/youtubei/v1/player/ad_break",
         )
     }
 
+    /**
+     * Trang báo vừa mở video [id]: đọc link thật (NewPipeExtractor) rồi phát bằng trình phát của app
+     * (không quảng cáo, có Chất lượng / Tốc độ); xong thì rời trang xem để video web không chạy ngầm.
+     */
+    private fun openNative(id: String) {
+        if (!Regex("[\\w-]{11}").matches(id)) return
+        // Video này đã không mở được bằng app: thả cho trình phát web (script đang giữ nó dừng)
+        if (id == webOnlyId) { web.evaluateJavascript("window.__tvnhaRelease && __tvnhaRelease()", null); return }
+        val url = Yt.watchUrl(id, music)
+        loader.set(true)
+        Bg.run({ Yt.resolve(url) }) { r ->
+            if (isFinishing) return@run
+            loader.set(false)
+            r.onSuccess { res ->
+                if (isTv && !music) sendEscape() else if (web.canGoBack()) web.goBack()
+                PlaySession.apply {
+                    movie = true; youtube = true
+                    movieId = null; movieTitle = res.title; servers = emptyList(); imdb = null; season = null
+                    // Video đang xem + video gợi ý: hết video tự phát tiếp (nhạc thành danh sách phát)
+                    list = (listOf(res.title to url) + res.related).map { (name, u) -> Channel(name, u, null, "", null, null) }
+                    index = 0
+                }
+                startActivity(Intent(this, PlayerActivity::class.java))
+            }.onFailure {
+                webOnlyId = id
+                web.evaluateJavascript("window.__tvnhaRelease && __tvnhaRelease()", null)
+                Ui.toast(this, "Không mở được bằng trình phát của app, phát bằng YouTube")
+            }
+        }
+    }
+
     private inner class LoadBridge {
         @JavascriptInterface
         fun set(on: Boolean) = runOnUiThread { if (!isFinishing) loader.set(on) }
+
+        @JavascriptInterface
+        fun watch(id: String) = runOnUiThread { if (!isFinishing) openNative(id) }
     }
 }

@@ -30,6 +30,12 @@
             <TextView style="@style/CardSub" android:text="Không quảng cáo, không Shorts" />
         </LinearLayout>
 
+        <LinearLayout android:id="@+id/card_music" style="@style/Card">
+            <ImageView style="@style/CardIcon" android:src="@drawable/ic_music" />
+            <TextView style="@style/CardTitle" android:text="YouTube Music" />
+            <TextView style="@style/CardSub" android:text="Nghe nhạc không quảng cáo" />
+        </LinearLayout>
+
         <LinearLayout android:id="@+id/card_iptv" style="@style/Card">
             <ImageView style="@style/CardIcon" android:src="@drawable/ic_tv" />
             <TextView style="@style/CardTitle" android:text="IPTV" />

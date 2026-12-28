@@ -1,5 +1,6 @@
 package com.tvnha.app
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
@@ -535,6 +536,46 @@ object NguoncSource {
     }
 }
 
+/**
+ * RoPhim — https://rophim10.tv (cách làm học từ HongTV). Chỉ làm nguồn phát phụ: không có API danh sách phim,
+ * nhưng có API tìm kiếm + danh sách tập. Link tập là trang nhúng ".../embed/{máy}/{mã tập}?ts=&sig=";
+ * bản .m3u8 sạch quảng cáo (chất lượng cao hơn KKPhim) nằm ở b.cdnx1.tech/playlists/vs_{mã tập}/clean.m3u8.
+ * shortcut: tên miền RoPhim hay đổi (rophim10 -> rophim11…), sửa BASE khi nguồn này hết chạy.
+ */
+object RophimSource {
+    private const val BASE = "https://rophim10.tv"
+    private val embedId = Regex("/embed/\\d+/(\\d+)")
+
+    fun playlist(embed: String): String? =
+        embedId.find(embed)?.groupValues?.get(1)?.let { "https://b.cdnx1.tech/playlists/vs_$it/clean.m3u8" }
+
+    private fun search(q: String): List<JSONObject> {
+        val arr = JSONObject(Http.getText("$BASE/api/site/search?q=${URLEncoder.encode(q, "UTF-8")}")).optJSONArray("movies")
+            ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
+
+    /**
+     * Khớp phim: cùng slug với KKPhim (đa số trùng), không có thì cùng tên gốc + năm (chỉ nhận khi đúng một phim).
+     * Tìm theo tên gốc trước, không thấy thì theo tên tiếng Việt (thử với 20 phim: tên tiếng Việt mới ra slug).
+     */
+    fun servers(slug: String, origin: String, title: String, year: Int?): List<EpisodeServer> {
+        fun pick(movies: List<JSONObject>) = movies.firstOrNull { it.optString("slug") == slug }
+            ?: movies.filter { it.optString("originName").equals(origin, true) && (year == null || it.optInt("publishYear") == year) }
+                .singleOrNull()
+        val m = pick(search(origin)) ?: title.takeIf { it != origin }?.let { pick(search(it)) } ?: return emptyList()
+        val eps = JSONArray(Http.getText("$BASE/api/site/movies/${m.optInt("id")}/episodes"))
+        val byServer = LinkedHashMap<String, MutableList<Episode>>()
+        for (i in 0 until eps.length()) {
+            val e = eps.optJSONObject(i) ?: continue
+            val url = playlist(e.optString("link")) ?: continue
+            val server = e.optString("server").ifBlank { "Vietsub" }
+            byServer.getOrPut(server) { ArrayList() }.add(Episode(e.optString("name").ifBlank { "Tập ${i + 1}" }, url))
+        }
+        return byServer.map { (name, list) -> EpisodeServer("RoPhim · $name", list) }
+    }
+}
+
 object BingeApi {
     private const val BASE = "https://bingeapi.st/embed"
     /** Phụ đề tiếng Việt (lấy thêm từ OpenSubtitles nếu server không có), giao diện tối, app tự lo chuyển tập. */
@@ -757,7 +798,8 @@ object CatalogSource {
     private class Found(
         val raws: Map<OphimLikeSource, OphimLikeSource.Raw?>,
         val primary: OphimLikeSource.Raw,
-        val nguonc: List<EpisodeServer> = emptyList(),
+        /** Nguồn phát phụ tìm ở bước đủ (RoPhim, NguonC). */
+        val extraServers: List<EpisodeServer> = emptyList(),
     )
 
     /** Chỉ chờ mạng (không tính toán nặng) nên cho luồng tuỳ ý; lượt tải sẵn đã được giãn ra ở giao diện. */
@@ -795,16 +837,20 @@ object CatalogSource {
 
     /** 2. Nguồn chưa có (slug khác): tìm theo tên gốc + mã TMDB (song song). */
     private fun more(f: Found): Found {
-        val tm = f.primary.json.optJSONObject("tmdb")?.optString("id")?.takeIf { it.isNotBlank() } ?: return f
+        val tm = f.primary.json.optJSONObject("tmdb")?.optString("id")?.takeIf { it.isNotBlank() }
         val origin = f.primary.json.optString("origin_name").ifBlank { f.primary.movie.title }
-        val missing = sources.filter { f.raws[it] == null }
+        val year = f.primary.movie.year
         val slug = f.primary.json.optString("slug")
-        // NguonC chạy song song với việc tìm ở các nguồn còn thiếu
-        val nc = pool.submit(Callable { try { NguoncSource.servers(slug, origin, f.primary.movie.year, tm) } catch (_: Exception) { emptyList() } })
+        // RoPhim, NguonC chạy song song với việc tìm ở các nguồn còn thiếu; NguonC và các nguồn kia cần mã TMDB để khớp
+        fun job(work: () -> List<EpisodeServer>) = pool.submit(Callable { try { work() } catch (_: Exception) { emptyList() } })
+        val ro = job { RophimSource.servers(slug, origin, f.primary.movie.title, year) }
+        val nc = tm?.let { t -> job { NguoncSource.servers(slug, origin, year, t) } }
+        val missing = if (tm == null) emptyList() else sources.filter { f.raws[it] == null }
         val extra = if (missing.isEmpty()) emptyList()
-        else each(missing.map { src -> { src to (try { src.findSlug(origin, tm)?.let { src.raw(it) } } catch (_: Exception) { null }) } })
-        val ncServers = try { nc.get(30, TimeUnit.SECONDS) } catch (_: Exception) { emptyList() }
-        return Found(f.raws + extra.toMap(), f.primary, ncServers)
+        else each(missing.map { src -> { src to (try { src.findSlug(origin, tm!!)?.let { src.raw(it) } } catch (_: Exception) { null }) } })
+        fun get(fu: java.util.concurrent.Future<List<EpisodeServer>>?) = try { fu?.get(30, TimeUnit.SECONDS).orEmpty() } catch (_: Exception) { emptyList() }
+        // Nguồn phát thẳng (.m3u8) đứng trước nguồn web
+        return Found(f.raws + extra.toMap(), f.primary, get(ro) + get(nc))
     }
 
     private fun build(f: Found, quick: Boolean): MovieDetail {
@@ -818,7 +864,7 @@ object CatalogSource {
         // 4. Danh sách nguồn phát: "KKPhim · Vietsub", "VSMOV · Vietsub #1", … + BingeAPI
         val servers = ArrayList<EpisodeServer>()
         for (src in sources) found[src]?.servers?.forEach { servers.add(EpisodeServer("${src.name} · ${it.name}", it.episodes)) }
-        servers.addAll(f.nguonc)
+        servers.addAll(f.extraServers)
         primary.json.optJSONObject("tmdb")?.let { BingeApi.server(it, servers.firstOrNull()?.episodes, wait = !quick) }?.let { servers.add(it) }
         val desc = sources.firstNotNullOfOrNull { s -> found[s]?.let { s.description(it.json) }?.takeIf { it.isNotBlank() } }.orEmpty()
         val src0 = sources.first { found[it] === primary }

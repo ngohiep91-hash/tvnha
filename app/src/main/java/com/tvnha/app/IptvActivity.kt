@@ -19,6 +19,8 @@ object PlaySession {
     var index = 0
     /** true = đang xem phim (danh sách là các tập), false = kênh IPTV. */
     var movie = false
+    /** Đang xem YouTube bằng trình phát của app (danh sách = video đang xem + gợi ý); kèm movie = true. */
+    var youtube = false
     /** Khi xem phim: mã phim, các nguồn phát và nguồn đang dùng (để gợi ý đổi nguồn khi lỗi). */
     var movieId: String? = null
     var movieTitle: String = ""
@@ -35,6 +37,7 @@ object PlaySession {
         val s = servers[i]
         server = i
         movie = true
+        youtube = false
         list = s.episodes.map {
             Channel(name = if (s.episodes.size > 1) "$movieTitle · ${it.name}" else movieTitle,
                 url = it.url, logo = null, group = "", referer = it.referer, userAgent = it.userAgent)
@@ -378,6 +381,7 @@ class IptvActivity : Activity() {
                 PlaySession.list = current()
                 PlaySession.index = h.bindingAdapterPosition
                 PlaySession.movie = false
+                PlaySession.youtube = false
                 PlaySession.listName = groups.getOrNull(selected)?.name.orEmpty()
                 fromPlayer = true
                 startActivity(Intent(this@IptvActivity, PlayerActivity::class.java))

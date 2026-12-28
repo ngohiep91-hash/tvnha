@@ -36,8 +36,13 @@ object Http {
         throw IOException("Quá nhiều chuyển hướng")
     }
 
+    /** Trang bật chống bot (403/503) thì tự thử lại bằng WebView ẩn ([WebFetch]). */
     fun getText(url: String): String {
-        val c = open(url)
+        if (WebFetch.needs(url)) return WebFetch.get(url)
+        val c = try { open(url) } catch (e: IOException) {
+            if (!WebFetch.isBlocked(e)) throw e
+            return try { WebFetch.get(url) } catch (_: IOException) { throw e }
+        }
         try { return c.inputStream.bufferedReader(Charsets.UTF_8).readText() } finally { c.disconnect() }
     }
 

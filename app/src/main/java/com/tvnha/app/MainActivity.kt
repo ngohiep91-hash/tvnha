@@ -18,6 +18,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         bind(R.id.card_youtube, YouTubeActivity::class.java)
+        findViewById<View>(R.id.card_music).let { v ->
+            v.setOnClickListener { startActivity(Intent(this, YouTubeActivity::class.java).putExtra(YouTubeActivity.EXTRA_MUSIC, true)) }
+            Ui.focusScale(v)
+        }
         bind(R.id.card_iptv, IptvActivity::class.java)
         bind(R.id.card_movies, MoviesActivity::class.java)
         bind(R.id.btn_settings, SettingsActivity::class.java)
