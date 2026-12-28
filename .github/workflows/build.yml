@@ -25,6 +25,8 @@ jobs:
         env:
           TVNHA_KEYSTORE_PATH: ${{ runner.temp }}/tvnha-release.p12
           TVNHA_KEYSTORE_PASSWORD: ${{ secrets.TVNHA_KEYSTORE_PASSWORD }}
+          # Tên + ảnh phim từ TMDB (không có secret thì app dùng tên/ảnh của nguồn phim)
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: chmod +x gradlew && ./gradlew :app:assembleRelease --no-daemon
       - name: Đặt tên file APK
         run: cp app/build/outputs/apk/release/app-release.apk TVNha-1.0.${{ github.run_number }}.apk

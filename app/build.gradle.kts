@@ -11,6 +11,8 @@ android {
         applicationId = "com.tvnha.app"
         minSdk = 21
         targetSdk = 34
+        // Khoá TMDB (tên + ảnh phim): CI lấy từ secret TMDB_API_KEY; không có thì app dùng tên/ảnh của nguồn phim
+        buildConfigField("String", "TMDB_KEY", "\"${System.getenv("TMDB_API_KEY").orEmpty()}\"")
         // Trên GitHub: số build tăng dần theo mỗi lần chạy
         val build = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionCode = build
@@ -40,6 +42,7 @@ android {
             signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

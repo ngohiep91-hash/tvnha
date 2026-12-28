@@ -765,13 +765,13 @@ object CatalogSource {
     /** Trang tiếp theo của một hàng (trang đầu là 1). Trả rỗng = hết. */
     fun page(key: String, page: Int): List<Movie> =
         if (key.startsWith(SearchFilter.KEY)) searchPage(SearchFilter.parse(key), page).items
-        else merge(each(paths(key).map { (src, path) -> { src.page(path, page) } }))
+        else Tmdb.enrich(merge(each(paths(key).map { (src, path) -> { src.page(path, page) } })))
 
     /** Tìm ở mọi nguồn lọc được, trộn kết quả; tổng số chỉ chính xác khi có đúng một nguồn trả về. */
     fun searchPage(f: SearchFilter, page: Int): SearchPage {
         if (Prefs.hideAdult) AdultFilter.refreshIfStale()
         val res = each(sources.map { src -> { src.searchPage(f, page) } }).filterNotNull()
-        return SearchPage(merge(res.map { it.items }), res.singleOrNull()?.total)
+        return SearchPage(Tmdb.enrich(merge(res.map { it.items })), res.singleOrNull()?.total)
     }
 
     fun home(): List<MovieRow> {
@@ -872,6 +872,6 @@ object CatalogSource {
         val imdb = sources.firstNotNullOfOrNull { s -> found[s]?.json?.optJSONObject("imdb")?.optString("id")?.takeIf { it.startsWith("tt") } }
         val tmdb = primary.json.optJSONObject("tmdb")
         val season = if (tmdb?.optString("type") == "tv") tmdb.optInt("season", 1).coerceAtLeast(1) else null
-        return MovieDetail(primary.movie, desc, src0.meta(primary.json, primary.movie), servers, related, imdb, season)
+        return MovieDetail(Tmdb.enrich(listOf(primary.movie)).first(), desc, src0.meta(primary.json, primary.movie), servers, related, imdb, season)
     }
 }
