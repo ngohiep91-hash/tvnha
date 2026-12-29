@@ -165,6 +165,8 @@ class PlayerActivity : Activity() {
                         }
                     }
                     loader.set(false)
+                    // IPTV: kênh lỗi thì tạm ẩn khỏi danh sách (30 phút)
+                    if (!PlaySession.movie) PlaySession.list.getOrNull(PlaySession.index)?.let { DeadChannels.mark(it.url) }
                     error.text = if (PlaySession.movie) movieError(e.errorCode)
                     else {
                         val how = if (isTv) "Bấm ▲ ▼ để chuyển kênh khác, hoặc OK để mở danh sách kênh"

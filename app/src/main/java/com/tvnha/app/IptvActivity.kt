@@ -67,6 +67,8 @@ class IptvActivity : Activity() {
     private lateinit var emptyText: TextView
 
     private var all: List<Channel> = emptyList()
+    /** Cả danh sách như tải về (gồm kênh đã ẩn vì không xem được). */
+    private var raw: List<Channel> = emptyList()
     private var groups: List<Group> = emptyList()
     private var selected = 0
     private var loadedUrl: String? = null
@@ -157,15 +159,11 @@ class IptvActivity : Activity() {
         PlaylistRepo.load(this, url, force) { r ->
             if (isFinishing) return@load
             showSkeleton(false)
-            all = r.channels
-            status.text = when {
-                r.error != null && r.fromCache -> "Không có mạng · đang hiện danh sách đã lưu"
-                r.error != null -> "Không cập nhật được danh sách kênh"
-                else -> listOfNotNull(
-                    Prefs.activeEntry?.name?.takeIf { Prefs.playlists.size > 1 },
-                    "${all.size} kênh",
-                ).joinToString(" · ")
-            }
+            raw = r.channels
+            // Tải lại: thử lại cả các kênh đã ẩn
+            if (force) DeadChannels.clear(raw)
+            all = raw.filterNot { DeadChannels.isDead(it.url) }
+            status.text = statusText(r)
             if (all.isEmpty()) {
                 showEmpty(if (r.error != null) "Không tải được danh sách kênh.\nKiểm tra kết nối mạng, hoặc đổi sang danh sách khác." else "Danh sách kênh đang trống.", withSettings = true)
                 groups = emptyList(); groupAdapter.notifyDataSetChanged(); channelAdapter.notifyDataSetChanged()
@@ -173,6 +171,13 @@ class IptvActivity : Activity() {
             }
             buildGroups()
             if (force) Ui.toast(this, "Đã cập nhật danh sách kênh")
+            // Thử từng kênh ở nền; kênh không phản hồi thì ẩn (cập nhật danh sách, không đổi chỗ đang chọn)
+            DeadChannels.probe(raw) {
+                if (isFinishing || loadedUrl != url) return@probe
+                all = raw.filterNot { DeadChannels.isDead(it.url) }
+                status.text = statusText(r)
+                buildGroups(focus = false)
+            }
             // Lịch phát sóng: hiện bản đã lưu ngay, tải bản mới ở nền
             Epg.load(this, r.epgUrl, all) { if (!isFinishing) refreshEpg() }
         }
@@ -198,7 +203,20 @@ class IptvActivity : Activity() {
         }
     }
 
-    private fun buildGroups() {
+    private fun statusText(r: PlaylistRepo.Result): String {
+        val hidden = raw.size - all.size
+        return when {
+            r.error != null && r.fromCache -> "Không có mạng · đang hiện danh sách đã lưu"
+            r.error != null -> "Không cập nhật được danh sách kênh"
+            else -> listOfNotNull(
+                Prefs.activeEntry?.name?.takeIf { Prefs.playlists.size > 1 },
+                "${all.size} kênh",
+                if (hidden > 0) "đã ẩn $hidden kênh không xem được" else null,
+            ).joinToString(" · ")
+        }
+    }
+
+    private fun buildGroups(focus: Boolean = true) {
         val favs = Prefs.favorites
         val out = ArrayList<Group>()
         val favList = all.filter { it.url in favs }
@@ -209,6 +227,7 @@ class IptvActivity : Activity() {
         groups = out
         selected = out.indexOfFirst { it.name == prevName }.takeIf { it >= 0 } ?: if (favList.isNotEmpty()) 1 else 0
         groupAdapter.notifyDataSetChanged()
+        if (!focus) { title.text = groups.getOrNull(selected)?.name.orEmpty(); channelAdapter.notifyDataSetChanged(); return }
         selectGroup(selected)
         groupsRv.post { groupsRv.findViewHolderForAdapterPosition(selected)?.itemView?.requestFocus() }
     }

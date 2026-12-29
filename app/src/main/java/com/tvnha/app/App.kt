@@ -10,6 +10,7 @@ class App : Application() {
         MovieLibrary.init(this)
         WebFetch.init(this)
         Tmdb.init(this)
+        DeadChannels.init(this)
         // Bộ nhớ đệm ảnh trên đĩa (poster, ảnh nền): mở lại app không phải tải lại
         try {
             android.net.http.HttpResponseCache.install(java.io.File(cacheDir, "http"), 60L * 1024 * 1024)

@@ -11,14 +11,22 @@ object Prefs {
 
     private lateinit var sp: SharedPreferences
 
-    /** iptv-org (dự án mã nguồn mở): kênh Việt Nam phát công khai, miễn phí; có lịch phát sóng. Khai báo trước DEFAULT_PLAYLISTS (thứ tự khởi tạo). */
-    private val IPTV_ORG = PlaylistEntry("Việt Nam (iptv-org)", "https://iptv-org.github.io/iptv/countries/vn.m3u")
+    /**
+     * Danh sách kênh IPTV có sẵn, kèm đợt thêm vào app ([since]): máy cài mới có đủ; máy đang dùng chỉ được
+     * thêm các danh sách của đợt mới hơn, không thêm lại danh sách người dùng đã xoá.
+     * iptv-org, Free-TV: dự án mã nguồn mở, chỉ gom kênh phát công khai, miễn phí.
+     */
+    private class Default(val entry: PlaylistEntry, val since: Int)
 
-    /** Danh sách kênh IPTV có sẵn khi cài app. */
-    val DEFAULT_PLAYLISTS = listOf(
-        PlaylistEntry("Bóng đá", "https://thtt.pages.dev/tttt.m3u"),
-        PlaylistEntry("Truyền hình", "https://raw.githubusercontent.com/khanh71/All-In-One-IPTV/main/http-iptv.m3u"),
-        IPTV_ORG,
+    private val DEFAULTS = listOf(
+        Default(PlaylistEntry("Bóng đá", "https://thtt.pages.dev/tttt.m3u"), 1),
+        Default(PlaylistEntry("Truyền hình", "https://raw.githubusercontent.com/khanh71/All-In-One-IPTV/main/http-iptv.m3u"), 1),
+        Default(PlaylistEntry("Việt Nam (iptv-org)", "https://iptv-org.github.io/iptv/countries/vn.m3u"), 2),
+        Default(PlaylistEntry("Thiếu nhi (iptv-org)", "https://iptv-org.github.io/iptv/categories/kids.m3u"), 3),
+        Default(PlaylistEntry("Thể thao (iptv-org)", "https://iptv-org.github.io/iptv/categories/sports.m3u"), 3),
+        Default(PlaylistEntry("Tin tức (iptv-org)", "https://iptv-org.github.io/iptv/categories/news.m3u"), 3),
+        Default(PlaylistEntry("Âm nhạc (iptv-org)", "https://iptv-org.github.io/iptv/categories/music.m3u"), 3),
+        Default(PlaylistEntry("Thế giới (Free-TV)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"), 3),
     )
 
     fun init(c: Context) {
@@ -26,23 +34,17 @@ object Prefs {
         addDefaultPlaylists()
     }
 
-    /**
-     * Thêm danh sách mặc định đúng một lần: máy mới có sẵn cả hai (Bóng đá đứng đầu);
-     * máy đang dùng thì nối vào sau danh sách hiện có, không đổi danh sách đang xem.
-     * Người dùng xoá đi thì không tự thêm lại.
-     */
+    /** Thêm các danh sách mặc định của đợt mới (nối vào sau danh sách hiện có, không đổi danh sách đang xem). */
     private fun addDefaultPlaylists() {
-        // v2: máy đã có danh sách mặc định cũ thì chỉ thêm iptv-org (không thêm lại danh sách người dùng đã xoá)
-        if (sp.getBoolean("default_playlists_v1", false) && !sp.getBoolean("default_playlists_v2", false)) {
-            if (playlists.none { it.url == IPTV_ORG.url }) playlists = playlists + IPTV_ORG
-            sp.edit().putBoolean("default_playlists_v2", true).apply()
-            return
-        }
-        if (sp.getBoolean("default_playlists_v1", false)) return
+        val latest = DEFAULTS.maxOf { it.since }
+        // Cờ của các bản trước: default_playlists_v1 / _v2
+        val done = sp.getInt("default_playlists_ver",
+            if (sp.getBoolean("default_playlists_v2", false)) 2 else if (sp.getBoolean("default_playlists_v1", false)) 1 else 0)
+        if (done >= latest) return
         val current = playlists
-        val missing = DEFAULT_PLAYLISTS.filter { d -> current.none { it.url == d.url } }
-        if (missing.isNotEmpty()) playlists = current + missing
-        sp.edit().putBoolean("default_playlists_v1", true).putBoolean("default_playlists_v2", true).apply()
+        val add = DEFAULTS.filter { it.since > done && current.none { c -> c.url == it.entry.url } }.map { it.entry }
+        if (add.isNotEmpty()) playlists = current + add
+        sp.edit().putInt("default_playlists_ver", latest).apply()
     }
 
     var playlistUrl: String
