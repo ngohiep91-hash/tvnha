@@ -14,7 +14,7 @@ object Prefs {
     /**
      * Danh sách kênh IPTV có sẵn, kèm đợt thêm vào app ([since]): máy cài mới có đủ; máy đang dùng chỉ được
      * thêm các danh sách của đợt mới hơn, không thêm lại danh sách người dùng đã xoá.
-     * iptv-org, Free-TV: dự án mã nguồn mở, chỉ gom kênh phát công khai, miễn phí.
+     * iptv-org: dự án mã nguồn mở, chỉ gom kênh phát công khai, miễn phí.
      */
     private class Default(val entry: PlaylistEntry, val since: Int)
 
@@ -26,7 +26,6 @@ object Prefs {
         Default(PlaylistEntry("Thể thao (iptv-org)", "https://iptv-org.github.io/iptv/categories/sports.m3u"), 3),
         Default(PlaylistEntry("Tin tức (iptv-org)", "https://iptv-org.github.io/iptv/categories/news.m3u"), 3),
         Default(PlaylistEntry("Âm nhạc (iptv-org)", "https://iptv-org.github.io/iptv/categories/music.m3u"), 3),
-        Default(PlaylistEntry("Thế giới (Free-TV)", "https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8"), 3),
     )
 
     fun init(c: Context) {
