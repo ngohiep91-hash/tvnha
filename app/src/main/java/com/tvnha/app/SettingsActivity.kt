@@ -1,6 +1,5 @@
 package com.tvnha.app
 
-import android.app.Activity
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.WebStorage
@@ -8,7 +7,7 @@ import android.widget.EditText
 import android.widget.Switch
 import android.widget.TextView
 
-class SettingsActivity : Activity() {
+class SettingsActivity : TvActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)

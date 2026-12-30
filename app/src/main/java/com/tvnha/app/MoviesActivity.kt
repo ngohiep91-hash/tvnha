@@ -1,6 +1,5 @@
 package com.tvnha.app
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
@@ -27,7 +26,7 @@ import androidx.recyclerview.widget.RecyclerView
  *  - Chọn một mục menu hoặc tìm kiếm: lưới thẻ phim, lướt tới cuối tự tải thêm.
  * Tất cả nằm trong một danh sách cuộn dọc; ảnh banner ở phía sau, trượt lên theo danh sách.
  */
-class MoviesActivity : Activity() {
+class MoviesActivity : TvActivity() {
     private lateinit var rv: RecyclerView
     private lateinit var heroArt: View
     private lateinit var backdrop: ImageView
@@ -121,6 +120,7 @@ class MoviesActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        applyTmdb.run()
         idle.start()
         scheduleRotate()
         // Đổi cài đặt "Ẩn phim 18+" -> tải lại danh sách
@@ -135,6 +135,7 @@ class MoviesActivity : Activity() {
         resumed = false
         idle.stop()
         handler.removeCallbacks(rotate)
+        handler.removeCallbacks(applyTmdb)
     }
 
     override fun onDestroy() {
@@ -260,8 +261,41 @@ class MoviesActivity : Activity() {
                 val start = row.items.size
                 row.items.addAll(fresh)
                 inserted(start, fresh.size)
+                watchTmdb()
             }
         }
+    }
+
+    // ------------------------------------------------------------------ tên TMDB về trễ
+
+    /** Danh sách hiện ra trước khi TMDB trả lời hết: mỗi giây thay các tên vừa về, tới khi hỏi xong. */
+    private val applyTmdb: Runnable = object : Runnable {
+        override fun run() {
+            val more = Tmdb.busy   // xem trước khi thay, để không sót tên về đúng lúc này
+            for ((r, row) in homeRows.withIndex()) if (!row.local) {
+                val list = if (grid == null && !mine) (rv.findViewHolderForAdapterPosition(r + 1) as? RowVH)?.list?.adapter else null
+                applyTmdb(row) { list?.notifyItemChanged(it) }
+            }
+            grid?.let { g -> applyTmdb(g) { adapter.notifyItemChanged(it + 1) } }
+            val hero = featured.map(Tmdb::applyCached)
+            if (hero != featured) {
+                featured = hero
+                if (grid == null && !mine) { header?.let { bindHero(it) }; showBackdrop() }
+            }
+            if (more && resumed) handler.postDelayed(this, 1_000)
+        }
+    }
+
+    private inline fun applyTmdb(row: LiveRow, changed: (Int) -> Unit) {
+        for (i in row.items.indices) {
+            val m = Tmdb.applyCached(row.items[i])
+            if (m != row.items[i]) { row.items[i] = m; changed(i) }
+        }
+    }
+
+    private fun watchTmdb() {
+        handler.removeCallbacks(applyTmdb)
+        if (resumed) handler.postDelayed(applyTmdb, 1_000)
     }
 
     // ------------------------------------------------------------------ chuyển màn
@@ -285,6 +319,7 @@ class MoviesActivity : Activity() {
         showBackdrop(force = true)
         if (animate) { heroArt.alpha = 0f; heroArt.animate().alpha(1f).setDuration(320).start() }
         rv.post { syncHeroArt() }
+        watchTmdb()
         val row = focusRow?.takeIf { it in homeRows.indices }
         if (row != null) focusAt(row, homeRows[row].items.size)
         else if (focusHero) focusWhenReady { header?.play }
@@ -331,6 +366,7 @@ class MoviesActivity : Activity() {
                 row.items.addAll(list)
                 if (list.isEmpty()) row.done = true
                 adapter.notifyDataSetChanged()
+                watchTmdb()
                 if (currentFocus == null) focusWhenReady { rv.findViewHolderForAdapterPosition(1)?.itemView }
             }.onFailure {
                 adapter.notifyItemChanged(0)
@@ -738,6 +774,7 @@ class MoviesActivity : Activity() {
                     val row = LiveRow("Kết quả: $what", f.key(), ArrayList(found)).apply { total = res?.total }
                     origin = null
                     showGrid(-1, row, loading = false)
+                    watchTmdb()
                     focusWhenReady { rv.findViewHolderForAdapterPosition(1)?.itemView }
                 }
             }.onFailure { Ui.toast(this, "Lỗi tìm kiếm: ${it.message}") }

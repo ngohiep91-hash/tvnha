@@ -8,6 +8,7 @@ class App : Application() {
         Prefs.init(this)
         WatchHistory.init(this)
         MovieLibrary.init(this)
+        MusicLibrary.init(this)
         WebFetch.init(this)
         Tmdb.init(this)
         DeadChannels.init(this)

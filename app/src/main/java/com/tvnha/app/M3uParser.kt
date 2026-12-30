@@ -9,7 +9,12 @@ data class Channel(
     val userAgent: String?,
     /** Mã kênh trong lịch phát sóng (tvg-id), nếu có. */
     val tvgId: String? = null,
-)
+) {
+    /** Trận đấu (danh sách bóng đá); null = kênh thường. */
+    val match by lazy { Match.parse(name) }
+    /** Tên hiện trên màn hình. */
+    val label get() = match?.title ?: name
+}
 
 /** Đọc playlist M3U/M3U8 chuẩn (EXTINF, EXTVLCOPT, header kiểu "url|Referer=..."). */
 object M3uParser {
@@ -81,6 +86,11 @@ object M3uParser {
         }
         return null
     }
+
+    private val noteRe = Regex("""^Updated\s+(\d[\d/:. -]*)$""", RegexOption.IGNORE_CASE)
+
+    /** Dòng ghi chú giờ cập nhật nằm lẫn trong danh sách ("Updated 30/12 10:07") -> "30/12 10:07"; null = kênh thật. */
+    fun updatedAt(c: Channel): String? = noteRe.find(c.name.trim())?.groupValues?.get(1)?.trim()
 
     private fun firstCommaOutsideQuotes(s: String): Int {
         var q = false

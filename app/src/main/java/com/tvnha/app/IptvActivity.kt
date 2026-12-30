@@ -1,6 +1,5 @@
 package com.tvnha.app
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +20,8 @@ object PlaySession {
     var movie = false
     /** Đang xem YouTube bằng trình phát của app (danh sách = video đang xem + gợi ý); kèm movie = true. */
     var youtube = false
+    /** Đang nghe nhạc / radio: chỉ tiếng, có màn đang phát riêng; kèm youtube = true. */
+    var music = false
     /** Khi xem phim: mã phim, các nguồn phát và nguồn đang dùng (để gợi ý đổi nguồn khi lỗi). */
     var movieId: String? = null
     var movieTitle: String = ""
@@ -38,6 +39,7 @@ object PlaySession {
         server = i
         movie = true
         youtube = false
+        music = false
         list = s.episodes.map {
             Channel(name = if (s.episodes.size > 1) "$movieTitle · ${it.name}" else movieTitle,
                 url = it.url, logo = null, group = "", referer = it.referer, userAgent = it.userAgent)
@@ -49,7 +51,7 @@ object PlaySession {
     fun isWebServer(i: Int = server) = servers.getOrNull(i)?.episodes?.firstOrNull()?.type == EpType.WEB
 }
 
-class IptvActivity : Activity() {
+class IptvActivity : TvActivity() {
     private val idle = IdleTimer(this)
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean { idle.reset(); return super.dispatchKeyEvent(event) }
@@ -69,6 +71,8 @@ class IptvActivity : Activity() {
     private var all: List<Channel> = emptyList()
     /** Cả danh sách như tải về (gồm kênh đã ẩn vì không xem được). */
     private var raw: List<Channel> = emptyList()
+    /** Giờ cập nhật ghi trong danh sách (nếu có). */
+    private var updated: String? = null
     private var groups: List<Group> = emptyList()
     private var selected = 0
     private var loadedUrl: String? = null
@@ -85,7 +89,15 @@ class IptvActivity : Activity() {
         }
     }
 
-    private companion object { const val EPG = "epg" }
+    private companion object {
+        const val EPG = "epg"
+        const val RECENT = "Xem gần đây"
+        const val ALL = "Tất cả"
+    }
+
+    /** Dừng ở một nhóm chừng 0,2 giây mới mở nhóm đó (lướt nhanh qua thì thôi). */
+    private var hovered = 0
+    private val openHovered = Runnable { if (hovered != selected) selectGroup(hovered) }
 
     private val groupAdapter = GroupAdapter()
     private val channelAdapter = ChannelAdapter()
@@ -124,7 +136,8 @@ class IptvActivity : Activity() {
         if (loadedUrl != Prefs.activeEntry?.url || PlaylistRepo.isStale()) load(force = false)
         else {
             channelAdapter.notifyDataSetChanged()
-            if (fromPlayer) focusPlayed()
+            // Dựng lại nhóm: kênh vừa xem lên đầu "Xem gần đây"
+            if (fromPlayer) { buildGroups(focus = false); focusPlayed() }
         }
         fromPlayer = false
         handler.removeCallbacks(epgTick)
@@ -140,9 +153,9 @@ class IptvActivity : Activity() {
         channelsRv.post { channelsRv.findViewHolderForAdapterPosition(i)?.itemView?.requestFocus() }
     }
 
-    /** Chỉ vẽ lại phần lịch phát sóng (không làm mất ô đang chọn). */
+    /** Chỉ vẽ lại phần lịch phát sóng / giờ trận đấu (không làm mất ô đang chọn). */
     private fun refreshEpg() {
-        if (Epg.has() && channelsRv.adapter === channelAdapter) channelAdapter.notifyItemRangeChanged(0, channelAdapter.itemCount, EPG)
+        if (channelsRv.adapter === channelAdapter) channelAdapter.notifyItemRangeChanged(0, channelAdapter.itemCount, EPG)
     }
 
     private fun load(force: Boolean) {
@@ -159,10 +172,11 @@ class IptvActivity : Activity() {
         PlaylistRepo.load(this, url, force) { r ->
             if (isFinishing) return@load
             showSkeleton(false)
-            raw = r.channels
+            raw = r.channels.filter { M3uParser.updatedAt(it) == null }
+            updated = r.channels.firstNotNullOfOrNull(M3uParser::updatedAt)
             // Tải lại: thử lại cả các kênh đã ẩn
             if (force) DeadChannels.clear(raw)
-            all = raw.filterNot { DeadChannels.isDead(it.url) }
+            all = raw.filterNot { DeadChannels.isDead(it) }
             status.text = statusText(r)
             if (all.isEmpty()) {
                 showEmpty(if (r.error != null) "Không tải được danh sách kênh.\nKiểm tra kết nối mạng, hoặc đổi sang danh sách khác." else "Danh sách kênh đang trống.", withSettings = true)
@@ -174,9 +188,9 @@ class IptvActivity : Activity() {
             // Thử từng kênh ở nền; kênh không phản hồi thì ẩn (cập nhật danh sách, không đổi chỗ đang chọn)
             DeadChannels.probe(raw) {
                 if (isFinishing || loadedUrl != url) return@probe
-                all = raw.filterNot { DeadChannels.isDead(it.url) }
+                all = raw.filterNot { DeadChannels.isDead(it) }
                 status.text = statusText(r)
-                buildGroups(focus = false)
+                rebuildKeepingFocus()
             }
             // Lịch phát sóng: hiện bản đã lưu ngay, tải bản mới ở nền
             Epg.load(this, r.epgUrl, all) { if (!isFinishing) refreshEpg() }
@@ -212,6 +226,7 @@ class IptvActivity : Activity() {
                 Prefs.activeEntry?.name?.takeIf { Prefs.playlists.size > 1 },
                 "${all.size} kênh",
                 if (hidden > 0) "đã ẩn $hidden kênh không xem được" else null,
+                updated?.let { "cập nhật $it" },
             ).joinToString(" · ")
         }
     }
@@ -219,17 +234,45 @@ class IptvActivity : Activity() {
     private fun buildGroups(focus: Boolean = true) {
         val favs = Prefs.favorites
         val out = ArrayList<Group>()
-        val favList = all.filter { it.url in favs }
+        val now = System.currentTimeMillis()
+        val byUrl = all.associateBy { it.url }
+        val recent = Prefs.recentChannels.mapNotNull { byUrl[it] }.filter { it.match?.ended(now) != true }.take(12)
+        if (recent.isNotEmpty()) out.add(Group(RECENT, recent))
+        val favList = Match.sort(all.filter { it.url in favs }, now)
         if (favList.isNotEmpty()) out.add(Group("★ Yêu thích", favList))
-        out.add(Group("Tất cả", all))
-        all.groupBy { it.group.ifBlank { "Khác" } }.forEach { (k, v) -> out.add(Group(k, v)) }
+        out.add(Group(ALL, Match.sort(all, now)))
+        all.groupBy { it.group.ifBlank { "Khác" } }.forEach { (k, v) -> out.add(Group(k, Match.sort(v, now))) }
         val prevName = groups.getOrNull(selected)?.name
         groups = out
-        selected = out.indexOfFirst { it.name == prevName }.takeIf { it >= 0 } ?: if (favList.isNotEmpty()) 1 else 0
+        selected = out.indexOfFirst { it.name == prevName }.takeIf { it >= 0 } ?: if (recent.isNotEmpty()) 0 else out.indexOfFirst { it.name == ALL }
         groupAdapter.notifyDataSetChanged()
         if (!focus) { title.text = groups.getOrNull(selected)?.name.orEmpty(); channelAdapter.notifyDataSetChanged(); return }
         selectGroup(selected)
-        groupsRv.post { groupsRv.findViewHolderForAdapterPosition(selected)?.itemView?.requestFocus() }
+        // Vừa mở IPTV: chọn sẵn kênh xem gần nhất, bấm OK là xem tiếp
+        if (prevName == null && recent.isNotEmpty() && isTv) focusAt(channelsRv, 0)
+        else groupsRv.post { groupsRv.findViewHolderForAdapterPosition(selected)?.itemView?.requestFocus() }
+    }
+
+    /** Danh sách vừa đổi có thể chưa dựng xong hàng nào: thử lại vài lần. */
+    private fun focusAt(rv: RecyclerView, pos: Int, tries: Int = 10) {
+        rv.postDelayed({
+            val v = rv.findViewHolderForAdapterPosition(pos)?.itemView
+            if (v != null && v.requestFocus()) { handler.removeCallbacks(openHovered); return@postDelayed }
+            if (v == null) rv.scrollToPosition(pos)
+            if (tries > 0) focusAt(rv, pos, tries - 1)
+        }, 30)
+    }
+
+    /** Ẩn kênh hỏng ở nền: vẽ lại danh sách nhưng giữ đúng kênh / nhóm đang chọn. */
+    private fun rebuildKeepingFocus() {
+        val chPos = channelsRv.focusedChild?.let(channelsRv::getChildAdapterPosition) ?: -1
+        val ch = current().getOrNull(chPos)
+        val group = groupsRv.focusedChild?.let(groupsRv::getChildAdapterPosition)?.let(groups::getOrNull)?.name
+        buildGroups(focus = false)
+        if (ch != null && current().isNotEmpty()) {
+            // Chính kênh đang chọn bị ẩn thì chọn kênh thế chỗ nó
+            focusAt(channelsRv, current().indexOfFirst { it.url == ch.url }.takeIf { it >= 0 } ?: chPos.coerceAtMost(current().size - 1))
+        } else if (group != null) focusAt(groupsRv, groups.indexOfFirst { it.name == group }.coerceAtLeast(0))
     }
 
     private fun selectGroup(i: Int) {
@@ -318,11 +361,9 @@ class IptvActivity : Activity() {
             h.itemView.isSelected = pos == selected
             h.itemView.setOnFocusChangeListener { _, has ->
                 if (has) {
-                    handler.removeCallbacksAndMessages(null)
-                    handler.postDelayed({
-                        val p = h.bindingAdapterPosition
-                        if (p != RecyclerView.NO_POSITION && p != selected) selectGroup(p)
-                    }, 180)
+                    handler.removeCallbacks(openHovered)
+                    hovered = h.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION } ?: return@setOnFocusChangeListener
+                    handler.postDelayed(openHovered, 180)
                 }
             }
             h.itemView.setOnClickListener {
@@ -337,6 +378,7 @@ class IptvActivity : Activity() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val logo: ImageView = v.findViewById(R.id.logo)
             val name: TextView = v.findViewById(R.id.name)
+            val away: TextView = v.findViewById(R.id.away)
             val fav: TextView = v.findViewById(R.id.fav)
             val now: TextView = v.findViewById(R.id.now)
             val next: TextView = v.findViewById(R.id.next)
@@ -359,6 +401,14 @@ class IptvActivity : Activity() {
         /** Chương trình đang phát (tên · còn bao lâu), thanh tiến độ và chương trình kế tiếp. */
         private fun bindEpg(h: VH, ch: Channel) {
             val t = System.currentTimeMillis()
+            ch.match?.let { m ->
+                h.name.maxLines = 1
+                h.now.text = m.whenText(t)
+                h.now.visibility = View.VISIBLE
+                h.progress.visibility = View.GONE
+                h.next.visibility = View.GONE
+                return
+            }
             val now = Epg.now(ch, t)
             val next = Epg.next(ch, t)
             h.name.maxLines = if (now == null) 2 else 1
@@ -380,7 +430,12 @@ class IptvActivity : Activity() {
 
         override fun onBindViewHolder(h: VH, pos: Int) {
             val ch = current()[pos]
-            h.name.text = ch.name
+            // Trận đấu: mỗi đội một dòng, logo hẹp lại nhường chỗ cho tên đội
+            val m = ch.match
+            h.name.text = m?.home ?: ch.name
+            h.away.text = m?.away
+            h.away.visibility = if (m != null) View.VISIBLE else View.GONE
+            (h.logo.parent as View).let { it.layoutParams = it.layoutParams.apply { width = ((if (m != null) 64 else 104) * resources.displayMetrics.density).toInt() } }
             bindEpg(h, ch)
             val fav = ch.url in Prefs.favorites
             if (isTv) {
@@ -401,6 +456,7 @@ class IptvActivity : Activity() {
                 PlaySession.index = h.bindingAdapterPosition
                 PlaySession.movie = false
                 PlaySession.youtube = false
+                PlaySession.music = false
                 PlaySession.listName = groups.getOrNull(selected)?.name.orEmpty()
                 fromPlayer = true
                 startActivity(Intent(this@IptvActivity, PlayerActivity::class.java))

@@ -71,13 +71,25 @@
         <item name="android:textColor">@color/card_fg</item>
         <item name="android:duplicateParentState">true</item>
     </style>
-    <style name="CardSub">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">2dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:textColor">@color/card_sub</item>
-        <item name="android:duplicateParentState">true</item>
+    <!-- Căn nhà trên trang chính tivi: chiều cao và padding do MainActivity đặt cho khớp hình vẽ -->
+    <style name="House">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">330dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+    <style name="HouseIcon" parent="CardIcon">
+        <item name="android:layout_width">30dp</item>
+        <item name="android:layout_height">30dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
+        <item name="android:layout_marginEnd">10dp</item>
+    </style>
+    <style name="HouseTitle" parent="CardTitle">
+        <item name="android:textSize">26sp</item>
+        <item name="android:includeFontPadding">false</item>
     </style>
     <style name="Section">
         <item name="android:layout_width">wrap_content</item>

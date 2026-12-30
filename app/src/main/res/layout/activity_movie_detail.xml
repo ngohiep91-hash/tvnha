@@ -2,12 +2,13 @@
      bên dưới là hàng tập (thẻ ngang) và hàng Phim tương tự; cả trang cuộn dọc. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/pv_bg">
+    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:clipToPadding="false" android:paddingBottom="40dp" android:scrollbars="none">
+        <!-- Ảnh nền nằm trong phần cuộn: trôi theo trang, không lẫn dưới hàng tập / Phim tương tự -->
+        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
     <ImageView android:id="@+id/backdrop" android:layout_width="match_parent" android:layout_height="@dimen/pv_hero_img"
         android:scaleType="centerCrop" />
     <View android:layout_width="match_parent" android:layout_height="@dimen/pv_hero_img" android:background="@drawable/pv_hero_fade" />
-
-    <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:clipToPadding="false" android:paddingBottom="40dp" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="330dp"
                 android:gravity="bottom" android:orientation="vertical"
@@ -62,6 +63,7 @@
             </LinearLayout>
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/related" style="@style/PvRowList" android:visibility="gone" />
         </LinearLayout>
+        </FrameLayout>
     </ScrollView>
     <!-- Đang tải thông tin phim: vòng xoay giữa màn hình -->
     <ProgressBar android:id="@+id/loading" android:layout_width="40dp" android:layout_height="40dp"

@@ -180,7 +180,7 @@ class YouTubeActivity : Activity() {
 
         if (!Prefs.ytHintShown) {
             Prefs.ytHintShown = true
-            val hint = if (isTv) "Mẹo: giữ nút Quay lại để mở menu"
+            val hint = if (isTv) "Bấm Quay lại để về TV Nhà, giữ lâu để mở menu"
             else "Mẹo: chạm nút ⋮ ở góc dưới để mở menu"
             Ui.toast(this, hint, long = true)
         }
@@ -211,7 +211,9 @@ class YouTubeActivity : Activity() {
 
     private fun buildScript(): String {
         val cfg = "window.__TVNHA__={adBlock:${Prefs.adBlock},hideShorts:${Prefs.hideShorts}," +
-            "sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality},tv:${isTv && !music},native:true};"
+            "sponsorBlock:${Prefs.sponsorBlock},hq:${Prefs.highQuality},tv:${isTv && !music},native:true};" +
+            // YouTube TV tự gọi window.close() khi bấm Quay lại ở trang ngoài cùng hoặc chọn Thoát: về trang chính của app
+            (if (isTv && !music) "window.close=function(){TVNhaLoad.exit()};" else "")
         val body = assets.open("yt_inject.js").bufferedReader().use { it.readText() }
         return cfg + "\n" + body
     }
@@ -229,7 +231,35 @@ class YouTubeActivity : Activity() {
         }
     }
 
+    /** Lần Quay lại trước cũng ở trang ngoài cùng của YouTube, và từ đó chưa bấm phím nào khác. */
+    private var backAtRoot = false
+    /** Lúc bấm Quay lại mà trang chưa trả lời; 0 = đã trả lời. */
+    private var backAsked = 0L
+    /** Escape do app tự gửi (mở video) không được tính là người xem muốn thoát. */
+    private var ignoreExitUntil = 0L
+
+    /** Tivi: Quay lại đi lùi trong YouTube; ở trang ngoài cùng thì về trang chính, nhiều nhất hai lần bấm. */
+    private fun tvBack() {
+        val now = SystemClock.uptimeMillis()
+        if (backAsked != 0L) {
+            if (now - backAsked > 2000) finish()   // trang treo: đừng nhốt người xem
+            return
+        }
+        backAsked = now
+        web.evaluateJavascript("location.protocol+'//'+location.host+location.pathname+location.hash") { r ->
+            backAsked = 0L
+            if (isFinishing) return@evaluateJavascript
+            when (backAction(r.orEmpty().trim('"'), backAtRoot)) {
+                Back.EXIT -> finish()
+                Back.WEB -> if (web.canGoBack()) web.goBack() else finish()
+                Back.ROOT -> { backAtRoot = true; sendEscape() }
+                Back.PAGE -> { backAtRoot = false; sendEscape() }
+            }
+        }
+    }
+
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (e.keyCode != KeyEvent.KEYCODE_BACK) backAtRoot = false
         // Đang ở chế độ chỉ nghe: bấm gì cũng bật lại hình
         if (blackout.visibility == View.VISIBLE) {
             if (e.action == KeyEvent.ACTION_UP) blackout.visibility = View.GONE
@@ -255,7 +285,7 @@ class YouTubeActivity : Activity() {
                         showMenu()
                     }
                 } else if (e.action == KeyEvent.ACTION_UP && !backLongHandled) {
-                    sendEscape()
+                    tvBack()
                 }
                 return true
             }
@@ -281,25 +311,20 @@ class YouTubeActivity : Activity() {
 
     private fun showMenu() {
         val voice = MovieSearchDialog.voiceAvailable(this)
-        val items = listOfNotNull(
-            if (voice) "🎤  Tìm bằng giọng nói" else null,
-            "Chỉ nghe tiếng (tắt hình)", "Tải lại trang", "Về trang chủ YouTube", "Thoát YouTube",
+        val items = listOfNotNull<Pair<String, () -> Unit>>(
+            "Về trang chính TV Nhà" to { finish() },
+            if (voice) "🎤  Tìm bằng giọng nói" to { startVoiceSearch() } else null,
+            "Chỉ nghe tiếng (tắt hình)" to { blackout.visibility = View.VISIBLE },
+            "Tải lại trang" to { web.reload() },
+            "Về trang đầu YouTube" to { web.loadUrl(homeUrl) },
         )
         AlertDialog.Builder(this, R.style.Theme_TVNha_Dialog)
             .apply { if (adBlock) setTitle("Đã chặn ${blocked.get()} yêu cầu quảng cáo") }
-            .setItems(items.toTypedArray()) { _, which ->
-                when (which - if (voice) 1 else 0) {
-                    -1 -> startVoiceSearch()
-                    0 -> blackout.visibility = View.VISIBLE
-                    1 -> web.reload()
-                    2 -> web.loadUrl(homeUrl)
-                    3 -> finish()
-                }
-            }
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
     }
 
-    private fun startVoiceSearch() = MovieSearchDialog.listen(this, "Nói nội dung muốn tìm trên YouTube")
+    private fun startVoiceSearch() = MovieSearchDialog.listen(this, if (music) "Nói tên bài hát hoặc ca sĩ" else "Nói nội dung muốn tìm trên YouTube")
 
     @Deprecated("Dùng như trang Phim: màn nghe giọng nói của máy trả kết quả về đây")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -309,7 +334,7 @@ class YouTubeActivity : Activity() {
             if (text.isNullOrEmpty()) { Ui.toast(this, "Không nghe rõ, hãy thử nói lại"); return }
             val q = Uri.encode(text)
             // Bản TV: trang tìm kiếm theo đường dẫn #/search; bản di động: trang kết quả
-            web.loadUrl(if (isTv) "https://www.youtube.com/tv#/search?q=$q" else "https://m.youtube.com/results?search_query=$q")
+            web.loadUrl(if (music) "https://music.youtube.com/search?q=$q" else if (isTv) "https://www.youtube.com/tv#/search?q=$q" else "https://m.youtube.com/results?search_query=$q")
             Ui.toast(this, "Đang tìm: $text")
             return
         }
@@ -324,7 +349,19 @@ class YouTubeActivity : Activity() {
         super.onDestroy()
     }
 
+    internal enum class Back { EXIT, WEB, ROOT, PAGE }
+
     companion object {
+        /** [url]: trang đang mở; [again]: lần bấm liền trước cũng ở trang ngoài cùng. */
+        internal fun backAction(url: String, again: Boolean): Back {
+            if (!url.startsWith("http")) return Back.EXIT   // trang báo lỗi mạng: không có gì để lùi
+            val tv = "https://www.youtube.com/tv"
+            if (!url.startsWith(tv)) return Back.WEB        // trang đăng nhập Google không hiểu phím Escape
+            val hash = url.removePrefix(tv).substringAfter('#', "")
+            val root = hash.isEmpty() || hash == "/" || hash.startsWith("/?")
+            return if (!root) Back.PAGE else if (again) Back.EXIT else Back.ROOT
+        }
+
         const val EXTRA_MUSIC = "music"
         private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -352,9 +389,9 @@ class YouTubeActivity : Activity() {
             if (isFinishing) return@run
             loader.set(false)
             r.onSuccess { res ->
-                if (isTv && !music) sendEscape() else if (web.canGoBack()) web.goBack()
+                if (isTv && !music) { ignoreExitUntil = SystemClock.uptimeMillis() + 1500; sendEscape() } else if (web.canGoBack()) web.goBack()
                 PlaySession.apply {
-                    movie = true; youtube = true
+                    movie = true; youtube = true; music = this@YouTubeActivity.music
                     movieId = null; movieTitle = res.title; servers = emptyList(); imdb = null; season = null
                     // Video đang xem + video gợi ý: hết video tự phát tiếp (nhạc thành danh sách phát)
                     list = (listOf(res.title to url) + res.related).map { (name, u) -> Channel(name, u, null, "", null, null) }
@@ -375,5 +412,8 @@ class YouTubeActivity : Activity() {
 
         @JavascriptInterface
         fun watch(id: String) = runOnUiThread { if (!isFinishing) openNative(id) }
+
+        @JavascriptInterface
+        fun exit() = runOnUiThread { if (!isFinishing && SystemClock.uptimeMillis() > ignoreExitUntil) finish() }
     }
 }

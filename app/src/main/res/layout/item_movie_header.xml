@@ -48,10 +48,10 @@
 
     <!-- Lưới phim (một mục menu / kết quả tìm): tiêu đề lớn thay cho banner -->
     <TextView android:id="@+id/page_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginEnd="@dimen/movie_gutter" android:layout_marginTop="18dp"
+        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginEnd="@dimen/movie_gutter" android:layout_marginTop="18dp" android:layout_marginBottom="10dp"
         android:ellipsize="end" android:maxLines="2" android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold"
         android:visibility="gone" />
     <TextView android:id="@+id/page_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginTop="4dp" android:layout_marginBottom="10dp"
+        android:layout_marginStart="@dimen/movie_gutter" android:layout_marginTop="-6dp" android:layout_marginBottom="10dp"
         android:textColor="@color/pv_fg2" android:textSize="14sp" android:visibility="gone" />
 </LinearLayout>

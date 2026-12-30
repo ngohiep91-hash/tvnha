@@ -31,9 +31,15 @@ object DeadChannels {
         if (old.isNotEmpty()) sp.edit().apply { old.forEach { remove(it) } }.apply()
     }
 
-    fun isDead(url: String) = System.currentTimeMillis() - sp.getLong(url, 0L) < TTL
+    /** Trận chưa tới giờ thì link chưa chạy: không thử, không ẩn. */
+    private fun waiting(ch: Channel) = ch.match?.upcoming(System.currentTimeMillis()) == true
 
-    fun mark(url: String) { alive.remove(url); sp.edit().putLong(url, System.currentTimeMillis()).apply() }
+    fun isDead(ch: Channel) = !waiting(ch) && System.currentTimeMillis() - sp.getLong(ch.url, 0L) < TTL
+
+    fun mark(ch: Channel) {
+        if (waiting(ch)) return
+        alive.remove(ch.url); sp.edit().putLong(ch.url, System.currentTimeMillis()).apply()
+    }
 
     /** Bỏ đánh dấu các kênh này (bấm Tải lại): thử lại từ đầu. */
     fun clear(list: List<Channel>) {
@@ -61,7 +67,7 @@ object DeadChannels {
      * trên luồng giao diện. Link không phải http(s) (vd udp://) bỏ qua, không ẩn.
      */
     fun probe(list: List<Channel>, onChanged: () -> Unit) {
-        val todo = list.filter { it.url.startsWith("http") && it.url !in alive && !isDead(it.url) }.distinctBy { it.url }
+        val todo = list.filter { it.url.startsWith("http") && it.url !in alive && !waiting(it) && !isDead(it) }.distinctBy { it.url }
         if (todo.isEmpty()) return
         // Từng đợt 128 kênh: danh sách lớn (Free-TV ~2200 kênh, mất vài phút) ẩn dần kênh chết, khỏi chờ hết
         runner.execute {

@@ -26,6 +26,8 @@ object Prefs {
         Default(PlaylistEntry("Thể thao (iptv-org)", "https://iptv-org.github.io/iptv/categories/sports.m3u"), 3),
         Default(PlaylistEntry("Tin tức (iptv-org)", "https://iptv-org.github.io/iptv/categories/news.m3u"), 3),
         Default(PlaylistEntry("Âm nhạc (iptv-org)", "https://iptv-org.github.io/iptv/categories/music.m3u"), 3),
+        Default(PlaylistEntry("Phim (iptv-org)", "https://iptv-org.github.io/iptv/categories/movies.m3u"), 4),
+        Default(PlaylistEntry("Tài liệu (iptv-org)", "https://iptv-org.github.io/iptv/categories/documentary.m3u"), 4),
     )
 
     fun init(c: Context) {
@@ -163,6 +165,12 @@ object Prefs {
     var ytHintShown: Boolean
         get() = sp.getBoolean("yt_hint", false)
         set(v) = sp.edit().putBoolean("yt_hint", v).apply()
+
+    /** Link các kênh IPTV vừa xem, mới nhất trước. */
+    val recentChannels: List<String> get() = sp.getString("recent_channels", "")!!.split('\n').filter { it.isNotEmpty() }
+
+    fun addRecentChannel(url: String) =
+        sp.edit().putString("recent_channels", (listOf(url) + recentChannels.filter { it != url }).take(30).joinToString("\n")).apply()
 
     var favorites: Set<String>
         get() = sp.getStringSet("favs", emptySet())!!.toSet()

@@ -10,6 +10,7 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -36,10 +37,11 @@ object Yt {
      * [url] = link phát chính (HLS hoặc luồng hình); [audio] = luồng tiếng riêng phải ghép (null = đã có tiếng);
      * [related] = video gợi ý (tên, link xem) để tự phát tiếp.
      */
-    class Resolved(val url: String, val audio: String?, val title: String, val related: List<Pair<String, String>>, val thumb: String?)
+    class Resolved(val url: String, val audio: String?, val title: String, val related: List<Pair<String, String>>, val thumb: String?,
+        val artist: String, val seconds: Long)
 
     /** Một bài trong danh sách nhạc (màn YouTube Music cho tivi). */
-    class Song(val title: String, val artist: String, val seconds: Long, val thumb: String?, val url: String)
+    data class Song(val title: String, val artist: String, val seconds: Long, val thumb: String?, val url: String)
 
     /** Ảnh to nhất; ảnh vuông của YouTube Music chỉ 120px nhưng đổi được cỡ trong link (=w120-h120). */
     private fun bestThumb(list: List<Image>) =
@@ -58,6 +60,27 @@ object Yt {
             Song(item.name, item.uploaderName.orEmpty(), item.duration, bestThumb(item.thumbnails), watchUrl(id, true))
         }
     }
+
+    /** Các bài tương tự bài [url] (danh sách "radio" của YouTube Music, ~24 bài, không gồm chính bài đó). */
+    fun similar(url: String): List<Song> {
+        init()
+        val id = videoId(url) ?: return emptyList()
+        return PlaylistInfo.getInfo(ServiceList.YouTube, "https://music.youtube.com/watch?v=$id&list=RDAMVM$id").relatedItems.mapNotNull { item ->
+            val v = videoId(item.url)?.takeIf { it != id } ?: return@mapNotNull null
+            Song(item.name, item.uploaderName.orEmpty().removeSuffix(" - Topic").removeSuffix(" Official"), item.duration, bestThumb(item.thumbnails), watchUrl(v, true))
+        }
+    }
+
+    /** "Dành cho bạn": trộn đều bài tương tự của vài bài hay nghe; một bài lỗi thì vẫn dùng các bài còn lại. */
+    fun forYou(seeds: List<Song>): List<Song> {
+        val r = seeds.map { runCatching { similar(it.url) } }
+        r.firstOrNull { it.isFailure }?.takeIf { r.all { x -> x.isFailure } }?.getOrThrow()
+        return interleave(r.map { it.getOrDefault(emptyList()) }).filter { s -> seeds.none { it.url == s.url } }
+    }
+
+    /** Lấy lần lượt mỗi danh sách một bài, bỏ bài trùng. */
+    fun interleave(lists: List<List<Song>>): List<Song> =
+        (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }.distinctBy { it.url }
 
     @Volatile private var ready = false
 
@@ -80,10 +103,41 @@ object Yt {
         val key = "$music|$id"
         synchronized(cache) { cache[key]?.takeIf { System.currentTimeMillis() - it.first < 20 * 60_000 }?.let { return it.second } }
         init()
+        var r = read(id, music)
+        // YouTube thỉnh thoảng cấp link nhạc hỏng (403 từ giữa bài): xin lại thường được link tốt
+        var tries = 1
+        while (music && !works(r.url)) {
+            // Vẫn hỏng: phát bằng HLS (tiếng AAC, không bị lỗi này); không nhớ để lần sau thử lại Opus
+            if (tries++ == 3) return read(id, music, direct = false)
+            r = read(id, music)
+        }
+        synchronized(cache) { cache[key] = System.currentTimeMillis() to r }
+        return r
+    }
+
+    /** Xin thử byte cuối file (cỡ file ghi trong link): link hỏng vẫn cho đọc 1–2 MB đầu. Chỉ 403 mới là hỏng. */
+    private fun works(url: String): Boolean = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 5_000
+            c.readTimeout = 5_000
+            c.useCaches = false
+            c.setRequestProperty("User-Agent", Http.UA)
+            val last = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLong()?.minus(1) ?: return true
+            c.setRequestProperty("Range", "bytes=$last-$last")
+            c.responseCode != 403
+        } finally { c.disconnect() }
+    } catch (_: java.io.IOException) { true } // mạng chập chờn: để trình phát tự xử lý
+
+    /** [direct] = nhạc lấy link file tiếng; false = dùng HLS. */
+    private fun read(id: String, music: Boolean, direct: Boolean = true): Resolved {
         val info = StreamInfo.getInfo(ServiceList.YouTube, watchUrl(id, false))
         val audio = info.audioStreams.filter { it.isUrl && it.format == MediaFormat.M4A }.maxByOrNull { it.averageBitrate }?.content
+        // Nhạc: ưu tiên Opus — cùng bitrate thì giữ được nhiều chi tiết hơn AAC (tính hơn 25%)
+        val song = if (!music || !direct) null else info.audioStreams.filter { it.isUrl && (it.format == MediaFormat.WEBMA_OPUS || it.format == MediaFormat.M4A) }
+            .maxByOrNull { it.averageBitrate * if (it.format == MediaFormat.WEBMA_OPUS) 1.25 else 1.0 }?.content
         val (main, extraAudio) = when {
-            music && audio != null -> audio to null
+            song != null -> song to null
             info.hlsUrl.isNotEmpty() -> info.hlsUrl to null
             else -> {
                 // Không có HLS: ghép luồng hình H.264 (≤ 1080p, máy nào cũng giải mã được) với luồng tiếng
@@ -102,9 +156,7 @@ object Yt {
         val related = info.relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
             videoId(item.url)?.let { item.name to watchUrl(it, music) }
         }.take(25)
-        val r = Resolved(main, extraAudio, info.name, related, bestThumb(info.thumbnails))
-        synchronized(cache) { cache[key] = System.currentTimeMillis() to r }
-        return r
+        return Resolved(main, extraAudio, info.name, related, bestThumb(info.thumbnails), info.uploaderName.orEmpty(), info.duration)
     }
 
     /** Cách NewPipeExtractor gọi mạng: dùng HttpURLConnection có sẵn, không thêm thư viện. */

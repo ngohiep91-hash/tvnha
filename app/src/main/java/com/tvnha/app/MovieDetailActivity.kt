@@ -1,6 +1,5 @@
 package com.tvnha.app
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -18,7 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
  * chọn nguồn, hàng tập (thẻ ngang) và hàng Phim tương tự.
  * Tập đã xem có dấu ✓; tập đang xem dở có thanh tiến độ xanh.
  */
-class MovieDetailActivity : Activity() {
+class MovieDetailActivity : TvActivity() {
     private var detail: MovieDetail? = null
     private var server = 0
     private var movieId = ""

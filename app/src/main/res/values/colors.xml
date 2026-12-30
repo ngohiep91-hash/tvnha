@@ -15,4 +15,7 @@
     <color name="pv_surface">#1B2530</color>
     <color name="pv_fg2">#8197A4</color>
     <color name="pv_accent">#00A8E1</color>
+    <!-- Mục Nhạc: chữ phụ sáng hơn pv_fg2 vì nền đổi màu theo bìa -->
+    <color name="mu_fg">#C9D4DB</color>
+    <color name="mu_fg2">#A9B8C3</color>
 </resources>

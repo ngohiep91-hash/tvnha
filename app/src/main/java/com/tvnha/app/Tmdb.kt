@@ -3,7 +3,6 @@ package com.tvnha.app
 import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONObject
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -16,7 +15,8 @@ import java.util.concurrent.TimeUnit
  * Mỗi phim gọi 1 lần rồi nhớ trên máy, lần sau hiện ngay.
  */
 object Tmdb {
-    private const val API = "https://api.themoviedb.org/3"
+    /** Hai tên miền của cùng một máy chủ TMDB. DNS của Viettel trả api.themoviedb.org về 127.0.0.1 nên để sau. */
+    private val HOSTS = listOf("https://api.tmdb.org/3", "https://api.themoviedb.org/3")
     private const val IMG = "https://image.tmdb.org/t/p"
     /** Đánh dấu "TMDB không có phim này" trong bộ nhớ, khỏi hỏi lại. */
     private const val NONE = "-"
@@ -59,8 +59,8 @@ object Tmdb {
     private fun fetch(type: String, id: String): Info? {
         val k = "$type:$id"
         val json = try {
-            JSONObject(Http.getText("$API/$type/$id?api_key=${BuildConfig.TMDB_KEY}&language=vi-VN&append_to_response=translations"))
-        } catch (e: IOException) {
+            tryHosts(HOSTS) { JSONObject(Http.getText("$it/$type/$id?api_key=${BuildConfig.TMDB_KEY}&language=vi-VN&append_to_response=translations")) }
+        } catch (e: Exception) {
             if (e.message?.startsWith("HTTP 404") == true) sp.edit().putString(k, NONE).apply()
             return null
         }
@@ -92,14 +92,35 @@ object Tmdb {
         jobs.forEach { f ->
             try { f?.get((deadline - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS) } catch (_: Exception) { }
         }
-        return list.map { m ->
-            val (type, id) = m.tmdbKey?.let(::parse) ?: return@map m
-            val info = cached("$type:$id") ?: return@map m
-            m.copy(
-                title = info.title ?: m.title,
-                poster = info.poster ?: m.poster, posterFallback = if (info.poster != null) m.poster else m.posterFallback,
-                backdrop = info.backdrop ?: m.backdrop, backdropFallback = if (info.backdrop != null) m.backdrop else m.backdropFallback,
-            )
+        return list.map(::applyCached)
+    }
+
+    /** Còn phim đang hỏi dở (tên về trễ hơn lúc danh sách hiện ra). */
+    val busy get() = pending.isNotEmpty()
+
+    /** Thay tên + ảnh bằng bản đã nhớ, không gọi mạng; gọi lại nhiều lần vẫn giữ đúng ảnh dự phòng của nguồn. */
+    fun applyCached(m: Movie): Movie {
+        val (type, id) = m.tmdbKey?.let(::parse) ?: return m
+        return withInfo(m, cached("$type:$id") ?: return m)
+    }
+
+    internal fun withInfo(m: Movie, i: Info): Movie {
+        val p = i.poster?.takeIf { it != m.poster }
+        val b = i.backdrop?.takeIf { it != m.backdrop }
+        return m.copy(
+            title = i.title ?: m.title,
+            poster = p ?: m.poster, posterFallback = if (p != null) m.poster else m.posterFallback,
+            backdrop = b ?: m.backdrop, backdropFallback = if (b != null) m.backdrop else m.backdropFallback,
+        )
+    }
+
+    /** Thử lần lượt các máy chủ; máy chủ đã trả lời mã lỗi ("HTTP 404"…) thì thôi, chỉ đổi khi không kết nối được. */
+    internal fun <T> tryHosts(hosts: List<String>, get: (String) -> T): T {
+        var err: Exception? = null
+        for (h in hosts) try { return get(h) } catch (e: Exception) {
+            if (e.message?.startsWith("HTTP ") == true) throw e
+            err = e
         }
+        throw err!!
     }
 }

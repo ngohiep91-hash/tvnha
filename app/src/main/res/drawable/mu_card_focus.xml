@@ -1,0 +1,10 @@
+<!-- Viền chọn: trắng, kèm đường tối bên trong để vẫn thấy rõ trên bìa màu trắng -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <layer-list>
+            <item><shape><solid android:color="#00000000" /><stroke android:width="5dp" android:color="#CC0F171E" /><corners android:radius="8dp" /></shape></item>
+            <item><shape><solid android:color="#00000000" /><stroke android:width="3dp" android:color="#FFFFFF" /><corners android:radius="8dp" /></shape></item>
+        </layer-list>
+    </item>
+    <item><color android:color="#00000000" /></item>
+</selector>

@@ -1,6 +1,5 @@
 package com.tvnha.app
 
-import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -31,7 +30,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 @OptIn(UnstableApi::class)
-class PlayerActivity : Activity() {
+class PlayerActivity : TvActivity() {
+    private companion object { const val SLEEP_END_OF_SONG = -1L }
+
     private lateinit var player: ExoPlayer
     private lateinit var view: PlayerView
     private lateinit var osd: TextView
@@ -53,6 +54,21 @@ class PlayerActivity : Activity() {
     /** Lúc bắt đầu giữ OK thanh điều khiển đang ẩn (lần bấm đầu sẽ mở nó ra). */
     private var okFromHidden = false
     private var playGen = 0
+    /** Màn đang phát nhạc (bìa + lời chạy); null = đang xem video. */
+    private var now: NowPlaying? = null
+    /** Bài đang phát (null = chưa lấy được link); radio có seconds = 0. */
+    private var curSong: Yt.Song? = null
+    /** Thứ tự gốc của danh sách khi đang trộn bài (null = không trộn). */
+    private var unshuffled: List<Channel>? = null
+    private var equalizer: android.media.audiofx.Equalizer? = null
+    /** Rời màn hình giữa bài (link bài -> chỗ dừng): quay lại thì nghe tiếp. */
+    private var songPaused: Pair<String, Long>? = null
+    /** Số bài lỗi liên tiếp đã tự bỏ qua; đủ 3 thì dừng (nhiều khả năng do mất mạng). */
+    private var skipped = 0
+    /** Bài kế đã được lấy sẵn link. */
+    private var prepared = ""
+    /** Hẹn giờ tắt: thời điểm (ms, đồng hồ máy); 0 = không hẹn, [SLEEP_END_OF_SONG] = hết bài này. */
+    private var sleepAt = 0L
     private var isTv = true
     private lateinit var gestures: GestureDetector
 
@@ -78,7 +94,16 @@ class PlayerActivity : Activity() {
     private val isLive get() = !PlaySession.movie
 
     private val tick = object : Runnable {
-        override fun run() { updateOverlays(); ticker.postDelayed(this, 500) }
+        override fun run() {
+            updateOverlays()
+            now?.update(player.currentPosition, player.duration)
+            if (PlaySession.music) {
+                prepareNext()
+                if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) { finish(); return }
+            }
+            // Nhạc: nhịp dày hơn để lời đổi câu kịp tiếng hát
+            ticker.postDelayed(this, if (now != null) 150 else 500)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -131,6 +156,11 @@ class PlayerActivity : Activity() {
         }.build()
         // Phim: thanh điều khiển có nút ⏮ ⏭ để đổi tập
         view.player = if (PlaySession.movie) EpisodePlayer(player) else player
+        // Nhạc: lớp phủ nằm dưới thanh điều khiển của PlayerView
+        if (PlaySession.music) {
+            now = NowPlaying(this).also { view.overlayFrameLayout?.addView(it) }
+            applySound()
+        }
         // IPTV trên tivi: không cần dừng / tua / chuyển tiếp — chỉ ▲ ▼ đổi kênh, OK / ◀ mở danh sách kênh
         if (isTv && isLive) view.useController = false
         // Màn cảm ứng, IPTV: nút "Danh sách kênh" hiện / ẩn cùng thanh điều khiển
@@ -164,18 +194,28 @@ class PlayerActivity : Activity() {
                             return
                         }
                     }
+                    if (skipSong()) return
                     loader.set(false)
                     // IPTV: kênh lỗi thì tạm ẩn khỏi danh sách (30 phút)
-                    if (!PlaySession.movie) PlaySession.list.getOrNull(PlaySession.index)?.let { DeadChannels.mark(it.url) }
-                    error.text = if (PlaySession.movie) movieError(e.errorCode)
+                    if (!PlaySession.movie) PlaySession.list.getOrNull(PlaySession.index)?.let { DeadChannels.mark(it) }
+                    error.text = if (PlaySession.music) "Không phát được “${PlaySession.list.getOrNull(PlaySession.index)?.name}”\nCó thể mạng đang chậm hoặc nguồn đang lỗi.\n\nDùng nút ⏮ ⏭ để nghe mục khác\n(mã lỗi ${e.errorCode})"
+                    else if (PlaySession.movie) movieError(e.errorCode)
                     else {
                         val how = if (isTv) "Bấm ▲ ▼ để chuyển kênh khác, hoặc OK để mở danh sách kênh"
                         else "Vuốt lên / xuống để chuyển kênh khác,\nhoặc chạm vào đây để mở danh sách kênh"
-                        "Kênh này hiện không xem được\nCó thể kênh đã ngừng phát hoặc mạng đang chậm.\n\n$how\n(mã lỗi ${e.errorCode})"
+                        val m = PlaySession.list.getOrNull(PlaySession.index)?.match
+                        val t = System.currentTimeMillis()
+                        if (m?.upcoming(t) == true) "Trận này chưa bắt đầu\n${m.title}\n${m.whenText(t)}\n\n$how"
+                        else "Kênh này hiện không xem được\nCó thể kênh đã ngừng phát hoặc mạng đang chậm.\n\n$how\n(mã lỗi ${e.errorCode})"
                     }
                     error.visibility = View.VISIBLE
                     if (isTv) error.requestFocus()
                 }
+            }
+
+            /** Radio: nhiều đài gửi kèm tên bài đang phát. */
+            override fun onMediaMetadataChanged(m: androidx.media3.common.MediaMetadata) {
+                if (PlaySession.music && curSong?.seconds == 0L) m.title?.toString()?.takeIf { it.isNotBlank() }?.let { now?.artist(it) }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -185,6 +225,20 @@ class PlayerActivity : Activity() {
                     Player.STATE_READY, Player.STATE_ENDED -> loader.set(false)
                 }
                 if (state == Player.STATE_READY) { error.visibility = View.GONE; failedServers.clear() }
+                if (state == Player.STATE_READY && isLive) { handler.removeCallbacks(markRecent); handler.postDelayed(markRecent, 10_000) }
+                if (PlaySession.music) {
+                    // Radio nghe hàng giờ: lần rớt mạng nào cũng được tự nối lại
+                    val radio = curSong?.seconds == 0L
+                    if (state == Player.STATE_READY) skipped = 0
+                    if (state == Player.STATE_READY && radio) retried = false
+                    if (state == Player.STATE_ENDED) when {
+                        sleepAt == SLEEP_END_OF_SONG -> finish()
+                        radio -> handler.postDelayed({ play(PlaySession.index) }, 1500)
+                        MusicLibrary.repeat == 2 -> player.seekTo(0)
+                        PlaySession.index < PlaySession.list.size - 1 || MusicLibrary.repeat == 1 -> switchChannel(1)
+                    }
+                    return
+                }
                 // Phim bộ: hết tập thì tự sang tập kế
                 if (state == Player.STATE_ENDED && PlaySession.movie) {
                     PlaySession.list.getOrNull(PlaySession.index)?.let { WatchHistory.markWatched(it.url) }
@@ -231,6 +285,9 @@ class PlayerActivity : Activity() {
         if (hasFocus && !isTv) Device.immersive(this, true)
     }
 
+    /** Xem được 10 giây mới tính là đã xem, lướt ngang các kênh thì không. */
+    private val markRecent = Runnable { if (isLive && player.isPlaying) PlaySession.list.getOrNull(PlaySession.index)?.let { Prefs.addRecentChannel(it.url) } }
+
     private fun play(i: Int) {
         val list = PlaySession.list
         if (list.isEmpty()) { finish(); return }
@@ -247,6 +304,17 @@ class PlayerActivity : Activity() {
             if (PlaySession.movie) PlaySession.servers.getOrNull(PlaySession.server)?.let { WatchHistory.setLast(id, it.name, idx) }
         }
 
+        if (PlaySession.music) {
+            curSong = null
+            now?.song(ch.name, ch.group)
+            showMusicInfo()
+            MusicLibrary.local(ch.url)?.let { (song, file) ->
+                start(ch, Uri.fromFile(file).toString(), idx, list.size)
+                songStarted(song, gen)
+                return
+            }
+        }
+
         // Tập VSMOV: lần đầu phát thẳng link .m3u8; lỗi (lần thử lại) mới đọc link ký trong trang nhúng
         if (VsmovResolver.handles(ch.url) && !retried) {
             start(ch, VsmovResolver.direct(ch.url), idx, list.size)
@@ -261,8 +329,10 @@ class PlayerActivity : Activity() {
                 if (isFinishing || gen != playGen) return@run
                 r.onSuccess {
                     start(ch, it.url, idx, list.size, it.audio)
-                    (ch.logo ?: it.thumb)?.let { t -> showArtwork(t, gen) }
+                    if (PlaySession.music) songStarted(Yt.Song(ch.name, ch.group.ifBlank { it.artist }.removeSuffix(" - Topic"), it.seconds, ch.logo ?: it.thumb, ch.url), gen)
+                    else (ch.logo ?: it.thumb)?.let { t -> showArtwork(t, gen) }
                 }.onFailure {
+                    if (skipSong()) return@onFailure
                     loader.set(false)
                     error.text = "Không mở được video YouTube này\n${it.message ?: ""}\n\n" +
                         if (list.size > 1) "Dùng nút ⏮ ⏭ để xem video khác" else "Bấm Quay lại để chọn video khác"
@@ -282,14 +352,72 @@ class PlayerActivity : Activity() {
             return
         }
         start(ch, ch.url, idx, list.size)
+        if (PlaySession.music) songStarted(Yt.Song(ch.name, ch.group, 0, ch.logo, ch.url), gen)
         if (panelOpen) chAdapter.notifyDataSetChanged()
     }
 
-    /** Nhạc (chỉ có tiếng): hiện ảnh bìa bài hát giữa màn hình thay vì màn đen. */
+    /** Đã có link phát của [song]: hiện ca sĩ, ảnh bìa, lời; ghi vào "Nghe gần đây". */
+    private fun songStarted(song: Yt.Song, gen: Int) {
+        curSong = song
+        MusicLibrary.addRecent(song)
+        now?.artist(song.artist)
+        song.thumb?.let { showArtwork(it, gen) }
+        if (song.seconds > 0) { loadLyrics(song, gen); extendQueue(song) }
+        showMusicInfo()
+    }
+
+    /** Đang ở bài cuối danh sách: nối thêm bài tương tự để nhạc không tắt (không nối khi đang lặp). */
+    private fun extendQueue(song: Yt.Song) {
+        if (PlaySession.index < PlaySession.list.size - 1 || MusicLibrary.repeat != 0) return
+        Bg.run({ Yt.similar(song.url) }) { r ->
+            // Trong lúc chờ có thể đã đổi bài hoặc bật lặp
+            if (isFinishing || curSong !== song || MusicLibrary.repeat != 0) return@run
+            val more = r.getOrDefault(emptyList()).filter { s -> PlaySession.list.none { it.url == s.url } }.map { Channel(it.title, it.url, it.thumb, it.artist, null, null) }
+            PlaySession.list += more
+            unshuffled = unshuffled?.plus(more)
+            showMusicInfo()
+        }
+    }
+
+    private fun nextSong() = PlaySession.list.getOrNull(PlaySession.index + 1) ?: PlaySession.list.firstOrNull().takeIf { MusicLibrary.repeat == 1 }
+
+    /** Còn dưới 30 giây: lấy sẵn link bài kế ([Yt.resolve] tự nhớ) để chuyển bài gần như liền mạch. */
+    private fun prepareNext() {
+        val left = player.duration - player.currentPosition
+        if (player.playbackState != Player.STATE_READY || player.duration <= 0 || left > 30_000 || MusicLibrary.repeat == 2) return
+        val url = nextSong()?.url ?: return
+        if (url == prepared || !Yt.handles(url)) return
+        prepared = url
+        if (MusicLibrary.local(url) == null) Bg.run({ Yt.resolve(url) }) { }
+    }
+
+    /** Bài không phát được thì tự sang bài kế; false = không bỏ qua (radio, hết bài, hoặc đã lỗi 3 bài liền). */
+    private fun skipSong(): Boolean {
+        val ch = PlaySession.list.getOrNull(PlaySession.index)
+        if (!PlaySession.music || ch == null || !Yt.isMusic(ch.url) || skipped >= 3 || PlaySession.index >= PlaySession.list.size - 1) return false
+        skipped++
+        Ui.toast(this, "Không phát được “${ch.name}”, chuyển bài kế")
+        switchChannel(1)
+        return true
+    }
+
+    /**
+     * Tìm lời chạy theo bài; không có hoặc lỗi mạng thì thôi, nhạc vẫn phát bình thường.
+     * Luồng riêng chứ không dùng [Bg] (chỉ 2 luồng): kho lời chậm không được làm bài kế phải chờ.
+     */
+    private fun loadLyrics(s: Yt.Song, gen: Int) {
+        kotlin.concurrent.thread {
+            val lines = runCatching { Lyrics.find(s.title, s.artist, s.seconds) }.getOrDefault(emptyList())
+            runOnUiThread { if (!isFinishing && gen == playGen) now?.lyrics(lines) }
+        }
+    }
+
+    /** Ảnh bìa bài hát: đưa vào màn đang phát nhạc; video chỉ có tiếng thì hiện thay màn đen. */
     private fun showArtwork(url: String, gen: Int) {
         Bg.run({ Http.getBytes(url) }) { r ->
             if (isFinishing || gen != playGen) return@run
             val bmp = r.getOrNull()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return@run
+            now?.let { it.cover(bmp); return@run }
             view.defaultArtwork = android.graphics.drawable.BitmapDrawable(resources, bmp)
         }
     }
@@ -323,14 +451,19 @@ class PlayerActivity : Activity() {
         // Bọc nguồn dữ liệu để bỏ phần ảnh PNG giả đặt trước đoạn video (VSMOV)
         // Phim: cắt thêm đoạn quảng cáo chèn trong playlist (KKPhim); IPTV giữ nguyên
         // DefaultDataSource: đọc được cả file phụ đề đã tải về máy (file://)
-        val data = PngTsDataSource.Factory(DefaultDataSource.Factory(this, http)).let { if (PlaySession.movie) HlsAdCut.Source.Factory(it) else it }
+        // Nhạc / radio: đọc thẳng, bước soi ảnh PNG phải chờ đủ 16 KB nên radio lên tiếng chậm vài giây
+        val source = DefaultDataSource.Factory(this, http)
+        val data = if (PlaySession.music) source else PngTsDataSource.Factory(source).let { if (PlaySession.movie) HlsAdCut.Source.Factory(it) else it }
         val factory = DefaultMediaSourceFactory(data)
         val video = factory.createMediaSource(item)
         player.setMediaSource(audio?.let { MergingMediaSource(video, factory.createMediaSource(MediaItem.fromUri(it))) } ?: video)
         // YouTube có tới 4K VP9: giới hạn 1080p cho TV box yếu khỏi giật (vẫn chọn tay được trong menu Chất lượng)
         if (PlaySession.youtube) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(1920, 1080).build()
-        // Phim: xem tiếp từ chỗ đã dừng lần trước
-        if (PlaySession.movie) WatchHistory.position(ch.url).takeIf { it > 0 }?.let { player.seekTo(it) }
+        // Vài đài radio kèm cả hình: màn nhạc che hết nên khỏi tải
+        if (PlaySession.music) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+        // Phim: xem tiếp từ chỗ đã dừng lần trước; nhạc: luôn từ đầu bài, trừ khi vừa rời màn hình giữa bài
+        if (PlaySession.music) { songPaused?.let { (u, at) -> if (u == ch.url) player.seekTo(at) }; songPaused = null }
+        else if (PlaySession.movie) WatchHistory.position(ch.url).takeIf { it > 0 }?.let { player.seekTo(it) }
         player.prepare()
         player.playWhenReady = true
         showOsd(osdText(idx, total, ch))
@@ -338,8 +471,9 @@ class PlayerActivity : Activity() {
 
     /** Dòng chữ khi chuyển kênh / tập; kênh IPTV có lịch thì thêm chương trình đang phát và kế tiếp. */
     private fun osdText(idx: Int, total: Int, ch: Channel): String {
-        val head = "${idx + 1}/$total   ${ch.name}"
+        val head = "${idx + 1}/$total   ${if (PlaySession.movie) ch.name else ch.label}"
         if (PlaySession.movie) return head
+        ch.match?.let { return head + "\n" + it.whenText(System.currentTimeMillis()) }
         val now = Epg.now(ch) ?: return head
         val next = Epg.next(ch)
         return head + "\nĐang phát  ${Epg.hhmm(now.start)}–${Epg.hhmm(now.stop)}  ${now.title}" +
@@ -349,7 +483,7 @@ class PlayerActivity : Activity() {
     /** Ghi lại vị trí đang xem của tập hiện tại (chỉ với phim). */
     private fun savePosition() {
         // Đang chờ lấy link (chưa phát) thì đừng ghi đè vị trí cũ bằng 0
-        if (!PlaySession.movie || !::player.isInitialized || player.playbackState == Player.STATE_IDLE) return
+        if (!PlaySession.movie || PlaySession.music || !::player.isInitialized || player.playbackState == Player.STATE_IDLE) return
         val url = PlaySession.list.getOrNull(PlaySession.index)?.url ?: return
         WatchHistory.save(url, player.currentPosition, player.duration.coerceAtLeast(0))
         // Tiến độ cho hàng "Xem tiếp"; xem gần hết tập cuối thì bỏ phim khỏi hàng
@@ -432,6 +566,7 @@ class PlayerActivity : Activity() {
 
     private fun showMenu() {
         if (!::player.isInitialized) return
+        if (PlaySession.music) { showMusicMenu(); return }
         val items = ArrayList<Pair<String, () -> Unit>>()
         items.add("Chất lượng: ${qualityLabel()}" to ::chooseQuality)
         if (PlaySession.movie) {
@@ -439,6 +574,85 @@ class PlayerActivity : Activity() {
             if (PlaySession.imdb != null) items.add("Phụ đề tiếng Việt: ${if (subUri != null) "Đang bật" else "Tắt"}" to ::chooseSubtitle)
         }
         dialog().setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second() }.show()
+    }
+
+    // ---------- Nhạc: yêu thích / tải về / trộn / lặp / âm thanh ----------
+
+    private val repeatNames = listOf("Tắt", "Cả danh sách", "Một bài")
+
+    private fun showMusicMenu() {
+        val items = ArrayList<Pair<String, () -> Unit>>()
+        curSong?.let { items.addAll(MusicLibrary.actions(it)) }
+        if (curSong?.seconds != 0L) {
+            if (PlaySession.list.size > 2) items.add("Trộn bài: ${if (unshuffled != null) "Bật" else "Tắt"}" to ::toggleShuffle)
+            items.add("Lặp lại: ${repeatNames[MusicLibrary.repeat]}" to {
+                choose("Lặp lại", repeatNames, MusicLibrary.repeat) { MusicLibrary.repeat = it }
+            })
+            items.add("Tốc độ: ${speedLabel(player.playbackParameters.speed)}" to ::chooseSpeed)
+        }
+        items.add("Hẹn giờ tắt: ${sleepLabel() ?: "Tắt"}" to ::chooseSleep)
+        items.add("Âm thanh: ${SoundPreset.ALL[MusicLibrary.sound].name}" to {
+            choose("Âm thanh", SoundPreset.ALL.map { it.name }, MusicLibrary.sound) { MusicLibrary.sound = it; applySound(true) }
+        })
+        dialog().setItems(items.map { it.first }.toTypedArray()) { _, w -> items[w].second(); showMusicInfo() }.show()
+    }
+
+    private fun sleepLabel() = when (sleepAt) { 0L -> null; SLEEP_END_OF_SONG -> "hết bài này"; else -> "lúc ${Epg.hhmm(sleepAt)}" }
+
+    private fun chooseSleep() {
+        val minutes = listOf(15, 30, 45, 60, 90)
+        val names = listOf("Tắt") + minutes.map { "Sau $it phút" } + if (curSong?.seconds != 0L) listOf("Hết bài này") else emptyList()
+        choose("Hẹn giờ tắt nhạc", names, if (sleepAt == 0L) 0 else if (sleepAt == SLEEP_END_OF_SONG) names.size - 1 else -1) { i ->
+            sleepAt = when (i) {
+                0 -> 0L
+                in 1..minutes.size -> System.currentTimeMillis() + minutes[i - 1] * 60_000L
+                else -> SLEEP_END_OF_SONG
+            }
+        }
+    }
+
+    private fun choose(title: String, names: List<String>, cur: Int, pick: (Int) -> Unit) {
+        dialog().setTitle(title).setItems(names.mapIndexed { i, n -> mark(i == cur) + n }.toTypedArray()) { _, w -> pick(w); showMusicInfo() }.show()
+    }
+
+    /** Trộn các bài khác quanh bài đang phát; tắt thì trả lại thứ tự gốc. Bài đang phát không bị ngắt. */
+    private fun toggleShuffle() {
+        val cur = PlaySession.list[PlaySession.index]
+        val original = unshuffled
+        if (original == null) {
+            unshuffled = PlaySession.list
+            PlaySession.list = listOf(cur) + (PlaySession.list - cur).shuffled()
+        } else {
+            unshuffled = null
+            PlaySession.list = original
+        }
+        PlaySession.index = PlaySession.list.indexOf(cur)
+    }
+
+    private fun showMusicInfo() {
+        now?.info(nextSong()?.name.takeIf { MusicLibrary.repeat != 2 }, listOfNotNull(
+            "♥".takeIf { curSong?.let(MusicLibrary::isFavorite) == true },
+            "Trộn bài".takeIf { unshuffled != null },
+            when (MusicLibrary.repeat) { 1 -> "Lặp danh sách"; 2 -> "Lặp một bài"; else -> null },
+            sleepLabel()?.let { "Tắt $it" },
+            "Giữ OK: tuỳ chọn".takeIf { isTv },
+        ).joinToString("  ·  "))
+    }
+
+    /** Vài TV box không có bộ chỉnh âm: để nguyên tiếng gốc, chỉ báo khi người dùng vừa tự chọn. */
+    private fun applySound(byUser: Boolean = false) {
+        val preset = SoundPreset.ALL[MusicLibrary.sound]
+        try {
+            val eq = equalizer ?: android.media.audiofx.Equalizer(0, player.audioSessionId).also { equalizer = it }
+            val (min, max) = eq.bandLevelRange
+            for (b in 0 until eq.numberOfBands) {
+                val hz = eq.getCenterFreq(b.toShort()) / 1000
+                eq.setBandLevel(b.toShort(), preset.level(hz).coerceIn(min.toInt(), max.toInt()).toShort())
+            }
+            eq.enabled = MusicLibrary.sound != 0
+        } catch (_: RuntimeException) {
+            if (byUser) Ui.toast(this, "Máy này không hỗ trợ chỉnh âm thanh")
+        }
     }
 
     private fun speedLabel(x: Float) = if (x == 1f) "Bình thường" else "${x}x".replace(".0x", "x")
@@ -567,7 +781,8 @@ class PlayerActivity : Activity() {
     /** Cho thanh điều khiển hiện nút ⏮ ⏭ và bấm vào thì đổi tập. */
     private inner class EpisodePlayer(p: Player) : androidx.media3.common.ForwardingPlayer(p) {
         // Không đặt tên hasNext()/hasPrevious(): trùng hàm có sẵn của ForwardingPlayer
-        private fun canGoNext() = PlaySession.index < PlaySession.list.size - 1
+        private fun canGoNext() = PlaySession.index < PlaySession.list.size - 1 ||
+            (PlaySession.music && MusicLibrary.repeat == 1 && PlaySession.list.size > 1)
         private fun canGoPrev() = PlaySession.index > 0
 
         override fun isCommandAvailable(command: Int): Boolean = when (command) {
@@ -674,14 +889,15 @@ class PlayerActivity : Activity() {
             val ch = PlaySession.list[pos]
             val playing = pos == PlaySession.index
             h.num.text = (pos + 1).toString()
-            h.name.text = ch.name
+            h.name.text = ch.label
             h.itemView.isActivated = playing
             h.live.visibility = if (playing) View.VISIBLE else View.GONE
             ImageLoader.load(h.logo, ch.logo)
             val now = Epg.now(ch)
             h.name.maxLines = if (now == null) 2 else 1
             if (now == null) {
-                h.now.visibility = View.GONE
+                h.now.text = ch.match?.whenText(System.currentTimeMillis())
+                h.now.visibility = if (ch.match != null) View.VISIBLE else View.GONE
                 h.progress.visibility = View.GONE
             } else {
                 h.now.text = "${Epg.hhmm(now.start)}  ${now.title}"
@@ -699,6 +915,8 @@ class PlayerActivity : Activity() {
     }
 
     private fun showOsd(text: String) {
+        // Màn nhạc đã có sẵn tên bài, bài kế
+        if (now != null) return
         osd.text = text
         osd.visibility = View.VISIBLE
         handler.removeCallbacks(hideOsd)
@@ -777,12 +995,15 @@ class PlayerActivity : Activity() {
         super.onStop()
         ticker.removeCallbacks(tick)
         savePosition()
+        val song = curSong
+        if (PlaySession.music && song != null && song.seconds > 0) songPaused = song.url to player.currentPosition
         player.stop()
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         ticker.removeCallbacksAndMessages(null)
+        equalizer?.release()
         player.release()
         super.onDestroy()
     }
